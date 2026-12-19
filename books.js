@@ -78,7 +78,7 @@ function movementLabel(q) {
     })
   );
 }
-async function loadBooks(force = false) {
+async function loadBooks(force = false, browsing = false) {
   if (force || !pendingBooks || Date.now() >= nextFetch) {
     nextFetch = Date.now() + 60000;
     const baseline = readRevision().catch(() => null);
@@ -93,7 +93,7 @@ async function loadBooks(force = false) {
     )
       .then(async (results) => {
         const primary = results.flatMap(result => bookEvents(result));
-        const [first, ...additional] = await propLine.sync(primary).catch(() => primary);
+        const [first, ...additional] = await propLine.sync(primary, browsing).catch(() => primary);
         if (
           !first ||
           new Set([first, ...additional].map((e) => e.id)).size !==
@@ -369,6 +369,8 @@ function drawBooks(panel, offers, restoring = false) {
   if (!offers.length && (extra.length || panel.querySelector(".plPlayers"))) {
     panel.querySelector("small").textContent="Select a player to load PropLine prices.";
   }
+  if (builder && chosenGame && propLine.coverage(sport).state === "rate limited")
+    panel.querySelector("small").textContent = "PropLine temporarily limited. Retry in a minute.";
   if (!offers.length && !extra.length) {
     if (builder && !chosenGame) { list.append(node("small", "Choose a matchup above to start.")); return; }
     if (builder && chosenGame) {

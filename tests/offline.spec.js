@@ -38,7 +38,7 @@ test("installed Pages shell survives navigation during an origin outage", async 
     const installedFiles = () =>
       page.evaluate(async () => {
         const names = await caches.keys();
-        const name = "prop-edge-v45";
+        const name = "prop-edge-v46";
         if (!names.includes(name)) throw Error("Installed shell missing");
         const cache = await caches.open(name);
         return (await cache.keys()).map((r) => r.url).sort();

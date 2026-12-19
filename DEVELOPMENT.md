@@ -332,3 +332,10 @@ Automated checks on local candidate in desktop Chromium at 390px using axe-core 
 - [x] Keep the builder's selected threshold and profile reference aligned on a book change. Switching books alone leaves the slip untouched.
 - [x] Test with npx playwright test tests/builder.spec.js -g "book shortcuts" --retries=0. Six cases passed on Chromium, iPhone WebKit and Android emulation.
 - [ ] Verify the v45 shell and real market picker after approval and deployment.
+
+### v46 · Investigate missing sportsbook quotes
+
+- [x] Compare live v45 selections with the operator-only aggregate diagnostic. On Dec 19, the Worker returned no FanDuel prices in two NFL samples where the separate provider check accepted 50 and 48. Samples were taken at different times. Both required abbreviated team matching. Confirm the actual deployed bundle before attributing this to a particular release.
+- [x] Reduce repeated Worker reads while browsing. Reuse up to 20 successful responses in tab memory for at most 45 seconds and never past source or quote expiry. Refresh bypasses reuse. Show limited-feed state and a player-specific FanDuel market toggle.
+- [x] Run the eight-selection NFL/NBA walkthrough. Observed 39 requests before and 10 with local assets against the live Worker. The client cannot recover upstream omissions.
+- [ ] Compare the active Cloudflare version against main, verify bindings and free plan, deploy if needed and check the next scheduled samples. The GitHub Pages merge alone cannot publish the Worker.

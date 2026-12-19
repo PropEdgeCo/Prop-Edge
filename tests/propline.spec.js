@@ -59,12 +59,14 @@ for (const league of ["NBA", "NFL"])
       await page.route("**/data/" + league.toLowerCase() + "/board.json", (r) =>
         r.fulfill({ json: [[...fixture, null, null]] }),
       );
+      let detailRequests = 0;
       let failed = false,
         expanded = false;
       await page.route(
         "https://propedge-api-sky-f722.fixture.workers.dev/**",
         (r) => {
           const path = new URL(r.request().url()).pathname;
+          if (path === "/v1/" + league + "/" + player.id) detailRequests++;
           const headers = { "Access-Control-Allow-Origin": "*" };
           if (failed) return r.fulfill({ status: 503, headers });
           const detail = {
@@ -125,6 +127,12 @@ for (const league of ["NBA", "NFL"])
       const lines = page.locator("#profile .tapLines").first();
       await expect(lines).toContainText("PropLine");
       expect(await page.evaluate((l) => propLine.coverage(l),league)).toMatchObject({state:"current",fixtures:1,listings:1});
+      const priorRequests = detailRequests;
+      expect(priorRequests).toBeGreaterThan(0);
+      await page.evaluate(() => loadBooks(true, true));
+      expect(detailRequests).toBe(priorRequests);
+      await page.evaluate(() => loadBooks(true));
+      expect(detailRequests).toBeGreaterThan(priorRequests);
       await lines.locator(".tapOffer").first().click();
       await expect(page.locator("#slipSize")).toHaveText("1");
       expect(await page.evaluate(() => legs[0].line)).toBe(20.5);

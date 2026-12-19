@@ -12,38 +12,60 @@ const propLine = (() => {
     asked = new Set(),
     boards = new Map();
   let generation = 0;
-  function get(path) {
-    if (!pending.has(path))
-      pending.set(
-        path,
-        fetch(propLineHost + "/v1/" + path, {
-          cache: "no-store",
-          credentials: "omit",
-          redirect: "error",
-          signal: AbortSignal.timeout(4500),
+  // A player switch used to refetch both catalogs, recent players and
+  // every slip leg. Reuse recent validated responses in this tab only.
+  const recent = new Map();
+  function get(path, browsing) {
+    if (pending.has(path)) return pending.get(path);
+    const entry = recent.get(path);
+    const now = Date.now();
+    if (browsing && entry && entry.loaded <= now && now < entry.until)
+      return Promise.resolve(entry.data);
+    recent.delete(path);
+    pending.set(
+      path,
+      fetch(propLineHost + "/v1/" + path, {
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.timeout(4500),
+      })
+        .then(async (r) => {
+          if (r.status === 429) return { status: "rate limited", games: [] };
+          if (!r.ok) throw Error();
+          const data = await r.json();
+          const age = Date.now() - data.at;
+          if (
+            !["current", "delayed"].includes(data.status) ||
+            !(age >= 0 && age < 600000) ||
+            !Array.isArray(data.games)
+          )
+            return {
+              games: [],
+              status:
+                data.status === "stale" || age >= 600000
+                  ? "stale"
+                  : "unavailable",
+              at: Number.isFinite(data.at) && age >= 0 ? data.at : undefined,
+            };
+          // Do not extend the source window or keep a withdrawn quote
+          // after an explicit refresh. Every read still revalidates offers.
+          const loaded = Date.now();
+          let until = Math.min(loaded + 45000, data.at + 600000);
+          for (const game of data.games) {
+            if (!Array.isArray(game.offers)) continue;
+            for (const quote of game.offers)
+              until = Math.min(until, Date.parse(quote.updatedAt) + 600000);
+          }
+          if (data.games.length && until > loaded) {
+            recent.set(path, { data, loaded, until });
+            if (recent.size > 20) recent.delete(recent.keys().next().value);
+          }
+          return data;
         })
-          .then(async (r) => {
-            if (!r.ok) throw Error();
-            const data = await r.json();
-            const age = Date.now() - data.at;
-            if (
-              !["current", "delayed"].includes(data.status) ||
-              !(age >= 0 && age < 600000) ||
-              !Array.isArray(data.games)
-            )
-              return {
-                games: [],
-                status:
-                  data.status === "stale" || age >= 600000
-                    ? "stale"
-                    : "unavailable",
-                at: Number.isFinite(data.at) && age >= 0 ? data.at : undefined,
-              };
-            return data;
-          })
-          .catch(() => ({ status: "unavailable", games: [] }))
-          .finally(() => pending.delete(path)),
-      );
+        .catch(() => ({ status: "unavailable", games: [] }))
+        .finally(() => pending.delete(path)),
+    );
     return pending.get(path);
   }
   function want(league, id) {
@@ -67,7 +89,7 @@ const propLine = (() => {
     const g = board(game.league).find((g) => matchGame(g, game));
     return g?.players.filter((p) => !unavailableOffer(p, g)) || [];
   }
-  async function sync(primary) {
+  async function sync(primary, browsing = false) {
     if (!enabled) return primary;
     const serial = ++generation;
     const wanted = new Set(asked);
@@ -85,7 +107,7 @@ const propLine = (() => {
           .filter((k) => k.startsWith(league + "/"))
           .slice(0, 16);
         const [catalog, ...results] = await Promise.all(
-          [league, ...paths].map(get),
+          [league, ...paths].map(path => get(path, browsing)),
         );
         reports.set(league, catalog.status);
         stamps.set(league, catalog.at);
@@ -301,7 +323,7 @@ const propLine = (() => {
         league = sport;
       if (!want(league, player)) return;
       menu.disabled = true;
-      await loadBooks(true);
+      await loadBooks(true, true);
       if (sport !== league) return;
       const filters = panel.querySelector(".bookFilters");
       for (const el of filters.querySelectorAll("select,input")) el.value = "";
@@ -399,7 +421,7 @@ async function loadLabPlayer(league, id, market, quote) {
   if (menu) menu.value = id;
   const report = node("div", "Loading verified games…");
   box.replaceChildren(...(menu ? [menu] : []), report);
-  if (!quote && propLine.want(league, id)) loadBooks(true);
+  if (!quote && propLine.want(league, id)) loadBooks(true, true);
   try {
     const nba = league === "NBA";
     const index = await localJSON(nba ? "nba/index" : "nfl/profiles/index");

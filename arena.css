@@ -3423,3 +3423,10 @@ body:has(#home.active) .lineLink {margin-left:auto}
 .bookShortcuts { margin-bottom: 6px; }
 .switchBook { flex: 1 1 auto; font: inherit; font-weight: 700; overflow-wrap: anywhere; }
 .switchBook[aria-pressed=true] { background: #ffda88; color: #17130e; }
+#builderLab .fdFilter {
+  border: 1px solid var(--lime);
+  border-radius: 9px;
+  padding: 8px 12px;
+  min-height: 44px;
+}
+#builderLab .fdFilter[aria-pressed=true] { background: var(--lime); color: #17130e; }

@@ -242,6 +242,19 @@ for (const league of ["NFL", "NBA"]) {
       await lab
         .getByLabel("Select stat")
         .selectOption(league === "NFL" ? "passing_yards" : "points");
+      const fan = lab.locator(".fdFilter");
+      await expect(fan).toHaveText("FanDuel · 1 market");
+      await fan.click();
+      await expect(lab.locator(".tapOffer").first()).toHaveAccessibleName(
+        /FanDuel/,
+      );
+      await expect(
+        lab.getByLabel("Select stat").locator("optgroup option"),
+      ).toHaveCount(1);
+      await fan.click();
+      await lab
+        .getByLabel("Select stat")
+        .selectOption(league === "NFL" ? "passing_yards" : "points");
       await expect(lab.locator(".bookSummary")).toContainText(
         "4 current books · 1 expired",
       );

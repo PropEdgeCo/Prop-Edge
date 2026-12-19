@@ -181,6 +181,7 @@ const builderRoster = (() => {
   function switchTeam(game, id) {
     const s = current(game);
     s.team = id;
+    s.fanOnly = false;
     s.choice = "none";
     s.category = "";
     s.query = "";
@@ -255,8 +256,9 @@ const builderRoster = (() => {
           .find((el) => el.getAttribute("aria-label") === label)
           ?.focus({ preventScroll: true });
     }
-    function choose(id) {
+    function choose(id, retry = false) {
       s.choice = id || "none";
+      s.fanOnly = false;
       s.category = "";
       market.value = "";
       if (
@@ -265,7 +267,7 @@ const builderRoster = (() => {
         propLine.want(sport, id)
       ) {
         list.replaceChildren(node("small", "Checking lines…"));
-        loadBooks(true);
+        loadBooks(true, !retry);
         return;
       }
       redraw();
@@ -391,12 +393,42 @@ const builderRoster = (() => {
     back.setAttribute("aria-expanded", "true");
     quick.prepend(back);
     offers = selected.lines;
+    const feed = propLine.status(sport, selected.player);
+    if (feed) quick.append(node("small", feed));
     if (!offers.length) {
       list.append(
         node("small", "No current prices."),
-        action("Retry player lines", () => choose(selected.player), "jump"),
+        action(
+          "Retry player lines",
+          () => choose(selected.player, true),
+          "jump",
+        ),
       );
       return;
+    }
+    // Show the entire player's current FanDuel inventory before the user
+    // narrows by category. Never carry a book restriction to another player.
+    const fd = offers.filter(
+      (q) => q.bookId === "fanduel" && Date.parse(q.expiresAt) > now,
+    );
+    const fdCount = new Set(fd.map((q) => q.market)).size;
+    if (!fdCount) {
+      s.fanOnly = false;
+      quick.append(node("small", "No current FanDuel lines in this feed"));
+    } else {
+      const toggle = action(
+        "FanDuel · " + fdCount + (fdCount === 1 ? " market" : " markets"),
+        () => {
+          s.fanOnly = !s.fanOnly;
+          s.category = market.value = "";
+          redraw();
+          quick.querySelector(".fdFilter")?.focus({ preventScroll: true });
+        },
+        "jump fdFilter",
+      );
+      toggle.setAttribute("aria-pressed", String(!!s.fanOnly));
+      quick.append(toggle);
+      if (s.fanOnly) offers = fd;
     }
     const categories = [
       ...new Set(offers.map((q) => category(q.market, sport))),

@@ -822,7 +822,7 @@ function drawDirectory(more = false) {
         d.selectedGame = origin?.game;
         d.selectedEvent = origin?.quote?.event;
         {
-          const events = bookEvents(await loadBooks(propLine.want(league, p.id)));
+          const events = bookEvents(await loadBooks(propLine.want(league, p.id), true));
           const event = events.find(
             (e) =>
               (e.league || "NFL") === league &&
