@@ -34,9 +34,12 @@ const slipResearch = (() => {
     const matches = index.players.filter((x) => x.id === id);
     if (matches.length !== 1) throw Error();
     const profile = await profileHistory(matches[0], league, index);
-    return profile.games
-      .filter((g) => g.season_type === "REG")
-      .sort((a, b) => b.date.localeCompare(a.date));
+    return {
+      start: profile.context?.fixtures?.[0]?.[0] || profile.season + "-08-01",
+      games: profile.games
+        .filter((g) => g.season_type === "REG")
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    };
   }
   function read(p) {
     const ref = listing(p);
@@ -112,7 +115,7 @@ const slipResearch = (() => {
     }
     return dl;
   }
-  function historical(out, p, games) {
+  function historical(out, p, games, start) {
     const recent = games.slice(0, 20);
     const stats = count(recent, p);
     const sample = recent.filter((g) => Number.isFinite(g.stats[p.market]));
@@ -122,6 +125,27 @@ const slipResearch = (() => {
       "muted",
     );
     out.replaceChildren();
+    const status = legStatus(p);
+    if (status) out.append(node("small", status, "muted"));
+    const season = count(
+      games.filter((g) => g.date >= start),
+      p,
+    );
+    const seasonText = season.decisions
+      ? season.hits + "/" + season.decisions
+      : "—";
+    out.append(
+      node(
+        "p",
+        "Season · " +
+          seasonText +
+          " historical hits · " +
+          season.pushes +
+          " pushes · " +
+          season.missing +
+          " missing",
+      ),
+    );
     if (!sample.length) {
       out.append(
         node("p", "No matched pregame records for this stat and fixture."),
@@ -132,14 +156,17 @@ const slipResearch = (() => {
     out.append(
       node("p", "Historical hits · " + pickLabel(p)),
       grid(
-        [5, 10, 20].map((n) => {
+        [5, 10, 15].map((n) => {
           const r = count(recent.slice(0, n), p);
           return ["L" + n, r.decisions ? r.hits + "/" + r.decisions : "—"];
         }),
       ),
       node(
         "p",
-        recent.length +
+        "L20 · " +
+          (stats.decisions ? stats.hits + "/" + stats.decisions : "—") +
+          " · " +
+          recent.length +
           " regular-season games · " +
           stats.pushes +
           " pushes · " +
@@ -187,6 +214,14 @@ const slipResearch = (() => {
             " recorded",
         ),
       );
+    if (offer && Number.isFinite(Date.parse(offer.updatedAt)))
+      out.append(
+        node(
+          "small",
+          "Book update · " + new Date(offer.updatedAt).toLocaleString(),
+          "muted",
+        ),
+      );
     const rate = implied(p.price);
     if (rate && offer && !legStatus(p))
       out.append(
@@ -208,7 +243,7 @@ const slipResearch = (() => {
           "small",
           "Historical 95% Wilson interval " +
             interval(stats.hits, stats.decisions) +
-            ". Assumes independent games. Excludes pushes and missing stats. Game logs do not establish sportsbook voids or forecast the next game.",
+            ". Based on up to 20 appearances. Assumes independent games. Excludes pushes and missing stats. Game logs do not establish sportsbook voids or forecast the next game.",
           "muted",
         ),
       );
@@ -238,15 +273,21 @@ const slipResearch = (() => {
     };
     return el;
   }
+  async function prepare(p) {
+    const { games, start } = await read(p);
+    const eligible = prior(games, p);
+    return (out) => historical(out, p, eligible, start);
+  }
   function breakdown(p) {
     return panel(
-      "Stat breakdown",
-      "Stat breakdown for " + p.name + " " + pickLabel(p),
+      "EHR — · Stat breakdown",
+      "Stat breakdown for " +
+        p.name +
+        " " +
+        pickLabel(p) +
+        " · EHR unavailable",
       identity(p),
-      async () => {
-        const games = prior(await read(p), p);
-        return (out) => historical(out, p, games);
-      },
+      () => prepare(p),
     );
   }
   function joint(picks, logs) {
@@ -305,7 +346,7 @@ const slipResearch = (() => {
         )
           return reason("Remove duplicate selections to compare.");
         const logs = await Promise.all(
-          picks.map(async (p) => prior(await read(p), p)),
+          picks.map(async (p) => prior((await read(p)).games, p)),
         );
         const { shared, decided, all } = joint(picks, logs);
         if (!decided)
@@ -332,5 +373,5 @@ const slipResearch = (() => {
       },
     );
   }
-  return { breakdown, count, implied, interval, overlap, joint };
+  return { prepare, breakdown, count, implied, interval, overlap, joint };
 })();

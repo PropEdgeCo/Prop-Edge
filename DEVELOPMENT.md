@@ -339,3 +339,10 @@ Automated checks on local candidate in desktop Chromium at 390px using axe-core 
 - [x] Reduce repeated Worker reads while browsing. Reuse up to 20 successful responses in tab memory for at most 45 seconds and never past source or quote expiry. Refresh bypasses reuse. Show limited-feed state and a player-specific FanDuel market toggle.
 - [x] Run the eight-selection NFL/NBA walkthrough. Observed 39 requests before and 10 with local assets against the live Worker. The client cannot recover upstream omissions.
 - [ ] Compare the active Cloudflare version against main, verify bindings and free plan, deploy if needed and check the next scheduled samples. The GitHub Pages merge alone cannot publish the Worker.
+
+### v47 · Expected hit rate visibility
+
+- [x] Reproduced the aggregate experiment from 432a156c and verified the frozen file digest in EHR.md. Twelve research markets, zero models cleared for line-specific publication. The 3,283 frozen forecasts were pending on December 19.
+- [x] Added a public dashboard, player and matchup shortcuts, quote-specific historical breakdowns, saved selection access and L15 and season counts. Role filters, slip changes and the sportsbook pipeline remain separate.
+- [x] Checked aggregate calibration, missing values, pushes, exact alternate thresholds, keyboard and mobile dialog navigation. Automated axe scans covered the dashboard and both leagues' builder and selection views at 320, 390, 430, 820 and 1440 CSS pixels. See EHR.md for reproduction.
+- [ ] Physical phone, assistive technology and post-approval production checks. Revisit publication only after prospective settlement and validation at licensed sportsbook thresholds.

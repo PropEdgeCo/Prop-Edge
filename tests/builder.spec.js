@@ -290,3 +290,46 @@ for (const league of ["NFL", "NBA"]) {
     },
   );
 }
+
+test("EHR follows the selected threshold from builder to profile without adding a leg", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 770 });
+  await board(page, "NBA");
+  const lab = page.locator("#builderLab");
+  await lab.locator(".guidedPlayer").filter({ hasText: "Luka" }).click();
+  await lab.getByLabel("Select stat").selectOption("points");
+  const games = require("../data/nba/1629029.json");
+  const dialog = page.locator("#ehrDialog");
+  for (const cut of [20.5, 21.5]) {
+    await lab.getByLabel("Line for Points").selectOption(String(cut));
+    const trigger = lab.locator(".ehrPick");
+    await expect(trigger).toHaveAccessibleName(new RegExp("Over " + cut));
+    await trigger.click();
+    await expect(dialog).toContainText("EHR — Unavailable");
+    await expect(dialog).toContainText("Historical hits · Over " + cut);
+    await expect(dialog.locator("dt")).toHaveText(["L5", "L10", "L15"]);
+    for (const [i, n] of [5, 10, 15].entries()) {
+      const values = games
+        .slice(0, n)
+        .map((g) => g[4])
+        .filter(Number.isFinite);
+      await expect(dialog.locator("dd").nth(i)).toHaveText(
+        values.filter((x) => x > cut).length + "/" + values.length,
+      );
+    }
+    await expect(dialog).toContainText("Season ·");
+    expect(
+      await dialog.evaluate((d) => d.scrollWidth - d.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await dialog.getByRole("button", { name: "Close" }).click();
+  }
+  await expect(page.locator("#slipSize")).toHaveText("0");
+  await lab.getByRole("button", { name: /View player profile for/ }).click();
+  await page.locator(".marketDetail .ehrPick").first().click();
+  await expect(dialog).toContainText("Historical hits · Over 21.5");
+  await dialog.locator(".ehrLink").click();
+  await expect(dialog.getByLabel("EHR sport and market")).toHaveValue(
+    "nba/points",
+  );
+});

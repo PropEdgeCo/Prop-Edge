@@ -1047,7 +1047,8 @@ async function renderBoard() {
       list.replaceChildren();
       board.querySelector(":scope > .formSheet")?.remove();
       const teams=[...new Set(games.filter(g=>g[0]===days.value).flatMap(g=>g.slice(1,3)))];
-      controls.after(matchupSheet(games,days.value,teams,league));
+      board.querySelector(":scope > .ehrLink")?.remove();
+      controls.after(matchupSheet(games,days.value,teams,league), ehr.shortcut(league,"EHR · Accuracy & calibration →"));
       prev.disabled = days.selectedIndex <= 0;
       next.disabled = days.selectedIndex >= dates.length - 1;
 
@@ -1207,6 +1208,7 @@ function teamForm(games, date, team, limit) {
 function matchupSheet(games, date, teams, league, pair = false) {
   const panel = disclosure(pair ? "Matchup research" : "Team cheatsheet");
   panel.classList.add("formSheet");
+  panel.append(ehr.shortcut(league,"EHR unavailable · Model results →"));
   if (league === "NFL") return defenseSheet(panel, teams, league);
   const limit = node("select", null, "search");
   limit.setAttribute("aria-label", "Games per team");

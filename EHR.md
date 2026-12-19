@@ -65,6 +65,35 @@ These commands are operator-local. Never place individual probabilities, provide
 
 ## Slip interpretation
 
-Expand **Stat breakdown** on a reviewed selection. Only the existing profile loader is used. The date cutoff excludes the current Eastern date and any games on or after the selected event. Lookbacks take the last 5, 10 and 20 recorded regular-season appearances first, then remove missing stats and pushes from decisions. A recorded zero counts. Alternate thresholds and binary/milestone outcomes use the existing normalized numeric boundary and side. Unsupported periods, missing IDs and unverified history stay unavailable. The Wilson interval describes historical decisions under a simplifying independence assumption. It is not an individual prediction interval. A price change, expiry or missing quote suppresses the implied-rate display.
+Expand **Stat breakdown** on a reviewed selection. Only the existing profile loader is used. The date cutoff excludes the current Eastern date and any games on or after the selected event. Lookbacks take the last 5, 10, 15 and 20 recorded regular-season appearances and the current season first, then remove missing stats and pushes from decisions. A recorded zero counts. Alternate thresholds and binary/milestone outcomes use the existing normalized numeric boundary and side. Unsupported periods, missing IDs and unverified history stay unavailable. The Wilson interval describes historical decisions under a simplifying independence assumption. It is not an individual prediction interval. A price change, expiry or missing quote suppresses the implied-rate display.
 
 **Shared games** intersects exact historical dates and team pairs for the same booked event. Duplicate keys, ambiguous logs, missing outcomes and pushes cannot count as joint hits. It reports observed counts only. Shared usage, opponent, injuries and game script can move legs together or in opposite directions. Player roles can change across meetings. Neither same-player nor same-game nor mixed-event slips get multiplied probabilities. Mixed events have no validated joint model. Full charts, editing, saved picks and stale-quote checks remain in the existing flow.
+
+## Public dashboard · v47
+
+Home → Expected hit rate opens the aggregate accuracy and calibration report. The selector spans twelve NFL and NBA experiments. The selected model and frequency baseline are evaluated on the same held-out dates. Calibration band percentages describe groups of test cases. Small bands can be especially unstable. The public snapshot is dated December 19, 2026. Pending counts describe the original private batch at issue and are not live results.
+
+No line-level model is approved. The gold EHR control opens an explanation and recorded outcomes for the selected book, player, side, event and normalized line. Changing the line or book creates a new control bound to the new offer. A missing or expired offer cannot supply a current implied rate. Historical counts and Wilson intervals do not enable an EHR percentage. The dashboard has no scoring endpoint or model weights.
+
+Reproduce the archived dashboard from the original history tree using the operator environment with the dependencies listed above. Keep the private input outside the checkout. Use the original issue-day aggregate score for the frozen snapshot. Later re-scores must be reviewed separately.
+
+```sh
+archive=$(mktemp -d)
+git archive 432a156c data/nba data/nfl | tar -x -C "$archive"
+mkdir "$archive/scripts"
+cp scripts/ehr.py scripts/ehr_data.py "$archive/scripts/"
+python3 "$archive/scripts/ehr.py" > "$archive/held.json"
+PYTHONPATH=scripts python3 - <<'PYTHON' > "$archive/issued.json"
+import hashlib, json
+from pathlib import Path
+from ehr import score
+batch = Path("../ehr-private/20261219.json").read_bytes()
+assert hashlib.sha256(batch).hexdigest() == "d58d8db76ebaaf9a5c83e6784c99e1d1468859ae2f2ad8a654041b446e75c922"
+doc = json.loads(batch)
+print(json.dumps(score(doc, doc["issued"][:10])))
+PYTHON
+python3 scripts/ehr_public.py "$archive/held.json" "$archive/issued.json" > "$archive/public.json"
+cmp "$archive/public.json" data/ehr-validation.json
+```
+
+The exporter takes aggregate reports only. It checks bin populations and weighted calibration error, and stops on settled prospective results. Future refreshes must update the snapshot date, investigate new outcomes, and undergo review. A changed dataset produces a different experiment.

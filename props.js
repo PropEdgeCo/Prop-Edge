@@ -278,7 +278,7 @@ function renderMarkets(profile, root) {
     ]),
   ];
   if (!keys.length) {
-    root.append("No verified regular-season games.");
+    root.append(ehr.shortcut(profile.league), "No verified regular-season games.");
     return;
   }
   const priority =
@@ -347,7 +347,7 @@ function renderMarkets(profile, root) {
     "jump refreshLines",
   );
   head.append(refresh);
-  root.append(head);
+  root.append(head, ehr.shortcut(profile.league, "EHR unavailable · Model results →"));
   const feedStatus = propLine.status(profile.league, d.id);
   const activeMarkets = new Set(
     quotes.filter((q) => Date.parse(q.expiresAt) > now).map((q) => q.market),
@@ -653,6 +653,13 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
     );
     const eligible = games.filter((g) => Number.isFinite(g.stats[key]));
     metrics.replaceChildren();
+    for (const q of picked) {
+      if (quoteEvent(q) && q.player && q.playerName) {
+        const link = ehr.selection(bookedLeg(q));
+        link.textContent += " · " + q.book + " " + pickLabel(q);
+        metrics.append(link);
+      }
+    }
     if (!eligible.length) {
       for (const q of picked) metrics.append(node("p", quoteLabel(q)));
       metrics.append(node("p", "No recorded values in this window."));
@@ -1019,7 +1026,11 @@ function tapLines(offers, choose, initial = offers[0], compact = false) {
           );
           if (q.previous)
             button.append(node("small", movementLabel(q), "accent"));
-          grid.append(button);
+          const card = node("div",null,"ehrQuote");
+          card.append(button);
+          if (quoteEvent(q) && q.player && q.playerName)
+            card.append(ehr.selection(bookedLeg(q)));
+          grid.append(card);
         }
         if (grid.isConnected) updateBookButtons();
       };
