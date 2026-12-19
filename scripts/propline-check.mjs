@@ -32,6 +32,12 @@ for (const [league, sport] of Object.entries(sports)) {
       nba ? roster.fixtures : read("nfl/context").fixtures,
     );
     ctx.audit = {};
+    // Fixed QA cohort. Emit counts only, never names, IDs, lines or provider text.
+    const sample = league === "NFL"
+      ? ["Saquon Barkley", "Patrick Mahomes", "Josh Allen"]
+      : ["Luka Doncic", "Nikola Jokic"];
+    const checks = sample.map(() => ({}));
+    const sampleRows = sample.map(name => roster.players.find(p => p.name === name));
     const coverage = await (
       await request(
         "https://api.prop-line.com/v1/coverage/markets?sport=" +
@@ -81,6 +87,21 @@ for (const [league, sport] of Object.entries(sports)) {
         for (const m of b.markets) {
           if (!keys.has(m.key)) continue;
           for (const o of m.outcomes) {
+            if (b.key === "fanduel" && !e.live) {
+              const i = sample.findIndex(name => name === o.description || name === o.name);
+              const p = sampleRows[i];
+              if (p) {
+                const stats = checks[i];
+                add(stats, "seen");
+                if (o.player_id === ctx.external.get(p)) add(stats, "idMatch");
+                else if (o.player_id) add(stats, ctx.byId.has(o.player_id) ? "otherKnownId" : "unknownId");
+                if (o.player_team === e.away_team || o.player_team === e.home_team) add(stats,"fixtureTeam");
+                if (o.player_team && (o.player_team === p.last_recorded_team || o.player_team.startsWith(p.last_recorded_team+" "))) add(stats,"teamCode");
+                if (o.player_team && !e.home_team.endsWith(o.player_team.split(" ").at(-1)) && !e.away_team.endsWith(o.player_team.split(" ").at(-1))) add(stats,"outsideTeams");
+                if (Date.parse(o.last_seen_at) !== Date.parse(m.last_update)) add(stats,"old");
+                if (m.suspended_at) add(stats,"suspended");
+              }
+            }
             const k = m.key.slice(7);
             add(counts, k);
             const shape = e.live
@@ -103,6 +124,9 @@ for (const [league, sport] of Object.entries(sports)) {
         }
       const game = normalize(e, ctx, now);
       if (game) {
+        sampleRows.forEach((p,i) => {
+          for (const row of game.players[p?.id] || []) if (row[1] === "fanduel") add(checks[i],"accepted");
+        });
         const bytes = JSON.stringify(game).length;
         totalBytes += bytes;
         maxBytes = Math.max(maxBytes, bytes);
@@ -124,6 +148,7 @@ for (const [league, sport] of Object.entries(sports)) {
         }
       }
     }
+    console.log("QA", league, JSON.stringify(checks));
     console.log(
       league,
       JSON.stringify({
