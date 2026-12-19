@@ -396,6 +396,7 @@ function fillLegs(target, picks, editable) {
         ),
       );
     if (target.id === "legs" && p.playerId && p.market) info.append(slipResearch.breakdown(p));
+    if (target.id !== "legs" && p.playerId && p.market) info.append(ehr.selection(p));
     if (editable && target.id === "legs" && p.book) reviewActions(info, p, i);
     if (target.id === "legs" && !p.book && p.event) info.append(node("small","Research line · verify current price","muted"));
     row.append(info);

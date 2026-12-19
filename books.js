@@ -641,7 +641,9 @@ function drawBooks(panel, offers, restoring = false) {
         info.append(name, time);
         if (q.previous) info.append(node("small", movementLabel(q), "accent"));
         info.append(node("span", "Chart ›"));
-        row.append(info, add);
+        const controls = node("div", null, "ehrBookActions");
+        controls.append(add, ehr.selection(bookedLeg(q)));
+        row.append(info, controls);
         (q.alternate ? alt : group).append(row);
       }
       if (alt.children.length > 1) {

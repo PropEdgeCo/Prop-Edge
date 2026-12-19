@@ -116,6 +116,15 @@ for (const league of ["NFL", "NBA"])
       await page.locator("#legs .leg .legResearch summary").first().click();
       await expect(panel).toContainText("(EHR) withheld");
       await expect(panel).not.toContainText("Book implied");
+      await page.locator("#savedList summary").first().click();
+      await page.locator("#savedList .ehrPick").first().click();
+      await expect(page.locator("#ehrDialog")).toContainText("Over " + cut);
+      await expect(page.locator("#ehrDialog")).toContainText(
+        "EHR — Unavailable",
+      );
+      await expect(page.locator("#ehrDialog")).not.toContainText(
+        "Book implied",
+      );
     },
   );
 
@@ -165,4 +174,57 @@ test("same player shared history never becomes a combined forecast", async ({
   });
   await joint.locator("summary").click();
   await expect(joint).toContainText("Different or unverified events");
+});
+
+test("public research shows only held-out aggregates and supports keyboard navigation", async ({
+  page,
+}) => {
+  const data = require("../data/ehr-validation.json");
+  expect(Object.keys(data)).toHaveLength(12);
+  let total = 0;
+  for (const r of Object.values(data)) {
+    const size = r.bins.reduce((sum, b) => sum + b[1], 0);
+    expect(size).toBe(r.n);
+    const gap =
+      r.bins.reduce((sum, [, n, p, y]) => sum + n * Math.abs(p - y), 0) / size;
+    expect(gap).toBeCloseTo(r.gap, 10);
+    expect(r.delta[0]).toBeLessThanOrEqual(r.delta[1]);
+    total += r.pending;
+  }
+  expect(total).toBe(3283);
+  await page.goto("/");
+  const home = page.locator("#ehrHome");
+  await home.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "EHR research" });
+  await expect(dialog).toContainText("No validated forecasts");
+  const menu = dialog.getByLabel("EHR sport and market");
+  await expect(menu.locator("option")).toHaveCount(12);
+  for (const key of ["nfl/passing_yards", "nba/points"]) {
+    await menu.selectOption(key);
+    await expect(dialog.locator(".ehrMetrics dd").first()).toHaveText(
+      data[key].brier.toFixed(4),
+    );
+    await expect(dialog.locator("tbody tr")).toHaveCount(data[key].bins.length);
+    await expect(dialog).toContainText(data[key].pending + " pending");
+  }
+  for (const width of [320, 390, 430, 820, 1440]) {
+    await page.setViewportSize({ width, height: 830 });
+    expect(
+      await dialog.evaluate((d) => d.scrollWidth - d.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+  await page.keyboard.press("Escape");
+  await expect(home).toBeFocused();
+  await page.locator(".quick [data-page=games]").click();
+  await expect(page.locator("#seasonBoard > .ehrLink")).toBeVisible();
+  for (const scope of [
+    "#seasonBoard > .formSheet",
+    "#seasonBoard article .formSheet",
+  ]) {
+    const sheet = page.locator(scope).first();
+    await sheet.locator("summary").click();
+    await sheet.locator(".ehrLink").click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).click();
+  }
 });
