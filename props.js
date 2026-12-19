@@ -278,7 +278,10 @@ function renderMarkets(profile, root) {
     ]),
   ];
   if (!keys.length) {
-    root.append(ehr.shortcut(profile.league), "No verified regular-season games.");
+    root.append(
+      ehr.shortcut(profile.league),
+      "No verified regular-season games.",
+    );
     return;
   }
   const priority =
@@ -347,7 +350,10 @@ function renderMarkets(profile, root) {
     "jump refreshLines",
   );
   head.append(refresh);
-  root.append(head, ehr.shortcut(profile.league, "EHR unavailable · Model results →"));
+  root.append(
+    head,
+    ehr.shortcut(profile.league, "EHR unavailable · Model results →"),
+  );
   const feedStatus = propLine.status(profile.league, d.id);
   const activeMarkets = new Set(
     quotes.filter((q) => Date.parse(q.expiresAt) > now).map((q) => q.market),
@@ -430,8 +436,13 @@ function renderMarkets(profile, root) {
             row.append(cell);
           }
         }
-        if (!quote && quotes.length)
-          name.append(node("small", "Avg · no line"));
+        if (!quote) name.append(node("small", "Avg · no line · EHR —"));
+        else if (
+          [5, 10, 15].some(
+            (n) => grades(logs.slice(0, n), key, quote.line).Push,
+          )
+        )
+          name.append(node("small", "All games incl. pushes"));
       }
       const initial =
         offers.find((q) => legs.some((p) => samePick(p, q))) || offers[0];
@@ -490,14 +501,21 @@ function renderMarkets(profile, root) {
             );
           menu.onchange = () => {
             if (!menu.value) return;
+            const matches = offers.filter(
+              (q) => q.alternate && q.line === Number(menu.value),
+            );
+            const current = matches.filter(
+              (q) => Date.parse(q.expiresAt) > Date.now(),
+            );
+            const pool = current.length ? current : matches;
             const quote =
-              offers.find(
+              pool.find(
                 (q) =>
-                  q.alternate &&
-                  q.line === Number(menu.value) &&
+                  q.book === state.preferred?.book &&
                   q.side === state.preferred?.side,
               ) ||
-              offers.find((q) => q.alternate && q.line === Number(menu.value));
+              pool.find((q) => q.side === state.preferred?.side) ||
+              pool[0];
             if (!quote) return;
             state.preferred = quote;
             paint(quote);
@@ -532,7 +550,14 @@ function renderMarkets(profile, root) {
       logs,
       offers,
       detail,
-      paint,
+      (quote) => {
+        paint(quote);
+        if (quote) {
+          const state = rows.get(key);
+          state.preferred = quote;
+          state.buttons?.showQuote(quote);
+        }
+      },
       row.referenceOffer || rows.get(key).preferred,
     );
     delete row.referenceOffer;
@@ -653,6 +678,10 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
     );
     const eligible = games.filter((g) => Number.isFinite(g.stats[key]));
     metrics.replaceChildren();
+    if (!picked.length)
+      metrics.append(
+        ehr.shortcut(sport, "EHR unavailable · No book line", key),
+      );
     for (const q of picked) {
       if (quoteEvent(q) && q.player && q.playerName) {
         const link = ehr.selection(bookedLeg(q));
@@ -1026,7 +1055,7 @@ function tapLines(offers, choose, initial = offers[0], compact = false) {
           );
           if (q.previous)
             button.append(node("small", movementLabel(q), "accent"));
-          const card = node("div",null,"ehrQuote");
+          const card = node("div", null, "ehrQuote");
           card.append(button);
           if (quoteEvent(q) && q.player && q.playerName)
             card.append(ehr.selection(bookedLeg(q)));
@@ -1043,12 +1072,31 @@ function tapLines(offers, choose, initial = offers[0], compact = false) {
           if (more.open) fill();
         };
         listing.append(more);
+        if (!quotes.some((q) => !q.alternate)) {
+          more.open = true;
+          fill();
+        }
       } else {
         listing.append(grid);
         fill();
       }
     }
   }
+  // The chart can select a different book or an alternate directly.
+  // Keep the visible pick and EHR controls on that same reference.
+  box.showQuote = (quote) => {
+    if (!offers.includes(quote)) return;
+    if (select.value !== quote.book) {
+      select.value = quote.book;
+      draw();
+    }
+    threshold = quote.line;
+    const alternate = listing.querySelector("details");
+    if (alternate && quote.alternate) {
+      alternate.open = true;
+      alternate.ontoggle();
+    }
+  };
   select.onchange = () => {
     draw();
     // draw() retains a matching threshold or falls back to this book's main line.

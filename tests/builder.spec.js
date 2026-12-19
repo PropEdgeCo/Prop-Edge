@@ -326,6 +326,15 @@ test("EHR follows the selected threshold from builder to profile without adding 
   }
   await expect(page.locator("#slipSize")).toHaveText("0");
   await lab.getByRole("button", { name: /View player profile for/ }).click();
+  await expect(
+    page
+      .locator("#profile .tapLines .ehrPick")
+      .filter({ hasText: "EHR" })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    page.locator("#profile .tapLines details[open] .ehrPick").first(),
+  ).toHaveAccessibleName(/Over 21.5/);
   await page.locator(".marketDetail .ehrPick").first().click();
   await expect(dialog).toContainText("Historical hits · Over 21.5");
   await dialog.locator(".ehrLink").click();
@@ -333,3 +342,71 @@ test("EHR follows the selected threshold from builder to profile without adding 
     "nba/points",
   );
 });
+
+for (const league of ["NFL", "NBA"])
+  test(
+    league + " every catalog market exposes its exact line and EHR control",
+    async ({ page }) => {
+      const { markets, binary } = await import("../worker/catalog.mjs");
+      const keys = [...new Set(Object.values(markets[league]))];
+      await page.setViewportSize({ width: 320, height: 700 });
+      await board(page, league);
+      const totals = await page.evaluate(
+        ({ keys, binary }) => {
+          const template = bookEvent.offers[0];
+          const quotes = [];
+          for (const market of keys) {
+            const options = binary.includes(market)
+              ? [{ format: "binary", line: 0.5 }]
+              : [{ line: 10.5 }, { alternate: true, line: 11.5 }];
+            for (const side of ["Over", "Under"])
+              for (const option of options)
+                quotes.push({ ...template, market, side, ...option });
+          }
+          quotes.push({
+            ...template,
+            market: keys[0] + "_q1",
+            format: "milestone",
+            line: 4.5,
+            alternate: true,
+          });
+          bookEvent.offers = quotes;
+          const root = document.querySelector("#builderLab");
+          builderRoster.switchTeam(chosenGame, template.team);
+          root.querySelector(".guidedPlayer").click();
+          const select = (el, value) => {
+            el.value = value;
+            el.dispatchEvent(new Event("change"));
+          };
+          const seen = new Set();
+          for (const market of new Set(quotes.map((q) => q.market))) {
+            select(root.querySelector('[aria-label="Select stat"]'), market);
+            for (const line of new Set(
+              quotes.filter((q) => q.market === market).map((q) => q.line),
+            )) {
+              select(root.querySelector(".tapLines .search"), String(line));
+              for (const button of root.querySelectorAll(".tapOffer")) {
+                const q = button.quote,
+                  link = button.parentElement.querySelector(".ehrPick");
+                if (
+                  !link?.offsetWidth ||
+                  !button.offsetWidth ||
+                  q.line !== line ||
+                  q.market !== market ||
+                  !link.getAttribute("aria-label").includes(pickLabel(q)) ||
+                  !button.innerText.includes(pickLabel(q))
+                )
+                  throw Error(market);
+                seen.add(q);
+              }
+              if (document.documentElement.scrollWidth > 320)
+                throw Error("overflow " + market);
+            }
+          }
+          return [seen.size, quotes.length];
+        },
+        { keys, binary: [...binary] },
+      );
+      expect(totals[0]).toBe(totals[1]);
+    },
+  );
