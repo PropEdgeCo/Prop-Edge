@@ -350,3 +350,16 @@ Automated checks on local candidate in desktop Chromium at 390px using axe-core 
 ### v48 sportsbook review
 - [x] Reproduce missing destinations, check official transfer contract, test private ID matching and isolated research sharing.
 - [ ] After approval check live Worker refresh and quota, Pages cache migration and physical sportsbook app behavior. See worker/README.md.
+
+### NFL Touchdowns of the Day · v50
+
+- [x] Daily NFL snapshot, ranked top 15 on Home, kickoff and report filtering, player research navigation, tests and historical comparison.
+- [ ] Verify the first NFL publication and production cache migration after approval.
+
+The existing NFL job builds the current and following Eastern dates from the same nflverse regular-season snapshot (CC BY 4.0, see SOURCES.md). No new upstream calls or browser-loaded provider credentials. A scheduled kickoff, confirmed active roster, five most recent records on the current team, recent opportunities and five prior opponent dates are required. Only known integer rushing/receiving touchdowns, carries and targets count. A two-score game is one scoring game. Red-zone coverage is reported separately. Return, defensive and passing TDs are outside this definition. A player may be ranked without an available book offer.
+
+For each path (rush/carry or receiving/target) let V be the player's five-game opportunities per game, L the league TDs per opportunity and A the league opportunities per team-game, from recorded prior games. Smooth the player's current-team season rate to P = (TDs + 5×V×L)/(opportunities + 5×V). Smooth the opposing defense to D = (TDs allowed + 5×A×L)/(opportunities allowed + 5×A). Sum V×P×D/L across paths, skipping zero volume. Sort descending, using player ID for ties. The score orders players only. It is neither a probability nor a measure of value at a price. The displayed defense ranks use raw rate allowed, highest first, with equal rates tied.
+
+Run `python3 scripts/touchdowns.py --audit` from the repo root on the 46d36dbc data snapshot. This regenerates the file. Validation dates Oct 20–Nov 19, 2026 selected five games of smoothing over one, three or ten by graded top-15 scoring rate. The frozen choice scored 60/191 with 34 unresolved on Nov 20–Dec 19 vs 61/186 with 39 unresolved for unadjusted team-season player scoring frequency. These are up to 15 per date, using strictly earlier game dates. No claim of superiority. The retrospective comparison lacks as-of injury and roster archives and uses corrected history. Missing games remain unresolved. Selections across dates are dependent. Active status does not guarantee participation.
+
+The UI excludes out/doubtful designations on exact fresh injury matches, flags questionable, removes started games by scheduled ET minute and rejects snapshots 36 hours old. Time changes and late inactives depend on upstream updates. The list is fetched on expansion and rechecked every five minutes while open. Verify with `python3 scripts/test_touchdowns.py` and `npx playwright test tests/touchdowns.spec.js tests/offline.spec.js --retries=0`.
