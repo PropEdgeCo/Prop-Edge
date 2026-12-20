@@ -275,3 +275,65 @@ test("provider link review prevents changed picks and mixed books",async({page})
  await expect(page.locator("#transferBook")).toBeHidden()
  await expect(page.locator("#copyResearch")).toBeVisible()
 })
+
+test("projected line, error replay, missing games and exact stat combinations",async({page})=>{
+ await page.goto("/")
+ const report=await page.evaluate(()=>{
+   const logs=Array.from({length:20},(_,i)=>({date:"2026-01-"+String(20-i).padStart(2,"0"),stats:{points:i%2?6:4}}))
+   const run=()=>lineModel.project(logs,"points","2026-01-01")
+   const good=run(),gap=lineModel.difference(good.estimate,5.5)
+   logs[2].stats.points=null
+   const missing=run()
+   const stats={rushing_yards:-3,receiving_yards:7}
+   nflCombinations(stats)
+   return {good,gap,missing,stats}
+ })
+ expect(report.good.estimate).toBeCloseTo(4.8)
+ expect(report.good.count).toBe(15)
+ expect(report.good.mae).toBeCloseTo(1.2)
+ expect(report.good.low).toBeCloseTo(3.6)
+ expect(report.good.high).toBeCloseTo(6)
+ expect(report.gap).toBe("0.7 below the line")
+ expect(report.missing.estimate).toBeUndefined()
+ expect(report.stats.rushing_receiving_yards).toBe(4)
+ expect(report.stats.passing_rushing_yards).toBeUndefined()
+})
+
+test("paired odds require the same book, time, line, player and market",async({page})=>{
+ await openLegs(page,"NBA")
+ const result=await page.evaluate(()=>{
+   const q=bookEvent.offers[0], other={...q,side:"Under"}
+   bookEvent.offers.push(other)
+   const rate=()=>slipResearch.bookRate(legs[0],bookEvent)
+   const same=rate()
+   const bad=["bookId","event","market","player","updatedAt","line","format"].map(key=>{
+    const old=other[key]
+    other[key]=key==="line"?old+1:"different"
+    const value=rate()?.fair
+    other[key]=old
+    return value
+   })
+   q.price=-120
+   return {same,bad,changed:rate()}
+ })
+ expect(result.same.rate).toBeCloseTo(110/210)
+ expect(result.same.fair).toBe(.5)
+ expect(result.bad).toEqual(Array(7).fill(null))
+ expect(result.changed).toBeUndefined()
+})
+test("technical scores are collapsed and player comparisons show the recorded evidence",async({page})=>{
+ await openLegs(page,"NBA")
+ await page.locator("#legs .leg .legResearch summary").first().click()
+ const panel=page.locator("#legs .lineMatch").first()
+ await expect(panel).toContainText("PropEdge")
+ await expect(panel).toContainText("25.5")
+ await expect(panel).toContainText("52.4%")
+ await expect(panel).toContainText("Past hit rate")
+ await page.goto("/")
+ await page.click("#ehrHome")
+ const dialog=page.locator("#ehrDialog")
+ await expect(dialog.locator(".ehrMetrics")).toBeHidden()
+ await expect(dialog).toContainText("Actual hits")
+ await dialog.getByText("Advanced model scores").click()
+ await expect(dialog.locator(".ehrMetrics")).toBeVisible()
+})

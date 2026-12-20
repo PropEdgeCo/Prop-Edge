@@ -43,6 +43,17 @@ function summarize(games) {
   return summaries;
 }
 
+function nflCombinations(stats) {
+  for (const [key, parts] of [
+    ["passing_rushing_yards", ["passing_yards", "rushing_yards"]],
+    ["rushing_receiving_yards", ["rushing_yards", "receiving_yards"]],
+    ["passing_rushing_receiving_tds", ["passing_tds", "rushing_tds", "receiving_tds"]],
+  ]) {
+    if (stats[key] == null && parts.every(k => Number.isFinite(stats[k])))
+      stats[key] = parts.reduce((sum,k) => sum + stats[k], 0);
+  }
+}
+
 let supplement;
 async function expandNFL(d) {
   try {
@@ -71,13 +82,12 @@ async function expandNFL(d) {
     }
     d.context = c;
     d.games.push(...extra.sort((a, b) => b.date.localeCompare(a.date)));
-    d.regular_season_summaries = summarize(
-      d.games.filter((g) => g.season_type === "REG"),
-    );
     if (extra.length) d.period = d.season - 1 + "–" + d.season;
   } catch {
     supplement = null;
   }
+  for (const g of d.games) nflCombinations(g.stats);
+  d.regular_season_summaries = summarize(d.games.filter(g => g.season_type === "REG"));
   return d;
 }
 

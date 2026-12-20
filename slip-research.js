@@ -41,13 +41,24 @@ const slipResearch = (() => {
         .sort((a, b) => b.date.localeCompare(a.date)),
     };
   }
+  // Only cache licensed player history. Prices and injury status are read fresh.
+  const histories = new Map();
   function read(p) {
     const ref = listing(p);
     if (!ref) throw Error();
+    const saved = histories.get(p.playerId);
+    if (saved && saved.until > Date.now()) return Promise.resolve(saved.value);
     if (!pending.has(p.playerId))
       pending.set(
         p.playerId,
-        history(...ref).finally(() => pending.delete(p.playerId)),
+        history(...ref)
+          .then((value) => {
+            if (histories.size >= 16)
+              histories.delete(histories.keys().next().value);
+            histories.set(p.playerId, { value, until: Date.now() + 60000 });
+            return value;
+          })
+          .finally(() => pending.delete(p.playerId)),
       );
     return pending.get(p.playerId);
   }
@@ -106,6 +117,38 @@ const slipResearch = (() => {
     if (!Number.isInteger(price) || Math.abs(price) < 100) return;
     return price > 0 ? 100 / (100 + price) : -price / (100 - price);
   }
+  function bookRate(p, event) {
+    if (!event?.offers || !p.bookId || legStatus(p)) return;
+    const live = new Set(liveBooks());
+    const exact = event.offers.filter((q) => live.has(q) && samePick(p, q));
+    const rate = implied(p.price);
+    if (
+      exact.length !== 1 ||
+      !rate ||
+      !(Date.parse(exact[0].updatedAt) <= Date.now())
+    )
+      return;
+    const other = event.offers.filter(
+      (q) =>
+        live.has(q) &&
+        legMatch(p, q) &&
+        q.bookId === p.bookId &&
+        q.book === p.book &&
+        q.format === p.format &&
+        q.line === p.line &&
+        q.side === (p.side === "Over" ? "Under" : "Over") &&
+        q.updatedAt === exact[0].updatedAt &&
+        !q.requiresSelection,
+    );
+    const opposite = other.length === 1 && implied(other[0].price);
+    return {
+      rate,
+      fair:
+        opposite && !exact[0].requiresSelection
+          ? rate / (rate + opposite)
+          : null,
+    };
+  }
   function grid(items) {
     const dl = node("dl", null, "legSamples");
     for (const [name, value] of items) {
@@ -121,12 +164,23 @@ const slipResearch = (() => {
     const sample = recent.filter((g) => Number.isFinite(g.stats[p.market]));
     const withheld = node(
       "small",
-      "Expected hit rate (EHR) withheld pending validation.",
+      "Predicted hit percentage (EHR) withheld pending validation.",
       "muted",
     );
     out.replaceChildren();
     const status = legStatus(p);
     if (status) out.append(node("small", status, "muted"));
+    const event = fixture(p);
+    const book = bookRate(p, event);
+    const projection =
+      legReport(p)?.status === "Out"
+        ? { reason: "Reported out · projection unavailable." }
+        : lineModel.project(games, p.market, start, p.format);
+    out.append(lineModel.card(projection, p, book, stats));
+    if (!Number.isFinite(projection.estimate) && p.format !== "binary") {
+      const recentValues = recent.slice(0,5).map(g=>g.stats[p.market]).filter(Number.isFinite);
+      if (recentValues.length) out.append(node("p","Past average · "+lineModel.fmt(average(recentValues))+" in "+recentValues.length+" of the last 5 games"));
+    }
     const season = count(
       games.filter((g) => g.date >= start),
       p,
@@ -163,11 +217,9 @@ const slipResearch = (() => {
       ),
       node(
         "p",
-        "L20 · " +
-          (stats.decisions ? stats.hits + "/" + stats.decisions : "—") +
-          " · " +
+        "Last " +
           recent.length +
-          " regular-season games · " +
+          " games · " +
           stats.pushes +
           " pushes · " +
           stats.missing +
@@ -175,7 +227,6 @@ const slipResearch = (() => {
           sample[0].date,
       ),
     );
-    const event = fixture(p);
     const offer = event?.offers?.find((q) => samePick(p, q));
     const team = offer?.team;
     if (team && [event.away, event.home].includes(team)) {
@@ -222,19 +273,6 @@ const slipResearch = (() => {
           "muted",
         ),
       );
-    const rate = implied(p.price);
-    if (rate && offer && !legStatus(p))
-      out.append(
-        node(
-          "small",
-          "Book implied at " +
-            priceText(p.price) +
-            " · " +
-            (100 * rate).toFixed(1) +
-            "% including margin. Separate from historical hits.",
-          "muted",
-        ),
-      );
     out.append(withheld);
     if (stats.decisions) {
       const notes = disclosure(
@@ -273,6 +311,11 @@ const slipResearch = (() => {
     };
     return el;
   }
+  async function projected(p) {
+    const { games, start } = await read(p);
+    if (legReport(p)?.status === "Out") return { reason: "Reported out" };
+    return lineModel.project(prior(games, p), p.market, start, p.format);
+  }
   async function prepare(p) {
     const { games, start } = await read(p);
     const eligible = prior(games, p);
@@ -280,12 +323,12 @@ const slipResearch = (() => {
   }
   function breakdown(p) {
     return panel(
-      "EHR — · Stat breakdown",
+      "EHR · Compare projection",
       "Stat breakdown for " +
         p.name +
         " " +
         pickLabel(p) +
-        " · EHR unavailable",
+        " · Compare projection",
       identity(p),
       () => prepare(p),
     );
@@ -373,5 +416,15 @@ const slipResearch = (() => {
       },
     );
   }
-  return { prepare, breakdown, count, implied, interval, overlap, joint };
+  return {
+    bookRate,
+    projected,
+    prepare,
+    breakdown,
+    count,
+    implied,
+    interval,
+    overlap,
+    joint,
+  };
 })();

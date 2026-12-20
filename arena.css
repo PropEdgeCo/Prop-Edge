@@ -3527,3 +3527,16 @@ body:not([data-league="NFL"]) #tdDaily {display:none}
 #tdDaily .tdEvidence {font-size:13px}
 #tdDaily .tdEvidence .btn {width:100%}
 #tdDaily dd small {font-weight:500}
+
+/* Exact player selection and book comparison */
+.lineMatch {margin:10px 0;min-width:0;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.lineMatch .linePair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}
+.linePair>div {display:grid;align-content:start;padding:10px 8px;border:1px solid #373943;background:#191b21;border-radius:12px}
+.linePair:first-child>div:first-child {background:linear-gradient(135deg,#302719,#191918);border-color:#816538;color:#ffd776}
+.linePair span,.lineMatch small {display:block;font-size:12px;color:#c9cbd4}
+.linePair b {font-size:clamp(18px,5vw,23px);line-height:1.35;font-weight:850;font-variant-numeric:tabular-nums}
+.lineGap {color:var(--lime)}
+.lineMatch .moreStats summary {min-height:44px;padding:10px 0;cursor:pointer;color:var(--lime)}
+#ehrDialog .ehrReport summary {color:var(--lime)}
+#ehrDialog .btn {min-height:44px;width:100%}
+#ehrDialog .jump {white-space:normal}

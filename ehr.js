@@ -39,34 +39,58 @@ const ehr = (() => {
     return b;
   }
   function selection(p) {
-    const b = action("EHR —", () => inspect(p), "ehrPick");
+    const b = action("EHR · Compare", () => inspect(p), "ehrPick");
     b.setAttribute("aria-haspopup", "dialog");
     b.setAttribute(
       "aria-label",
-      "EHR unavailable · Research " +
+      "Compare projected line for " +
         p.name +
         " " +
         pickLabel(p) +
         " " +
         (p.book || ""),
     );
+    // Only load a preview for a rendered selection. The full panel rechecks the price.
+    requestAnimationFrame(async () => {
+      if (
+        !b.isConnected ||
+        !b.offsetWidth ||
+        p.format === "binary" ||
+        !b.closest(".ehrQuote,.ehrBookActions")
+      )
+        return;
+      try {
+        const result = await slipResearch.projected(p);
+        if (!b.isConnected || !Number.isFinite(result.estimate)) return;
+        const label = "EHR · " + lineModel.fmt(result.estimate);
+        b.textContent = label;
+        b.setAttribute(
+          "aria-label",
+          label + " projected · " + p.name + " " + pickLabel(p) + " " + p.book,
+        );
+      } catch {
+        /* Keep comparison available to retry. */
+      }
+    });
     return b;
   }
   async function inspect(p) {
-    const token = open("Expected hit rate");
+    const token = open("Projection vs line");
     const league = p.playerId?.split("-")[0];
     const body = node("div", "Loading history…", "ehrHistory");
     body.setAttribute("role", "status");
     content.append(
       node("strong", p.name),
       node("p", [p.book, pickLabel(p), p.matchup].filter(Boolean).join(" · ")),
-      node("div", "EHR — Unavailable", "ehrStatus"),
-      node(
-        "p",
-        "No model has passed validation at sportsbook lines. Historical results below describe past games only.",
-      ),
       body,
-      shortcut(league, "Accuracy & calibration →", p.market),
+      disclosure(
+        "Can I see a predicted hit rate?",
+        node(
+          "small",
+          "EHR — Unavailable for win percentages. Our projected stat is a five-game estimate. We haven’t validated hit probabilities at sportsbook lines.",
+        ),
+      ),
+      shortcut(league, "How projections are tested →", p.market),
     );
     try {
       const paint = await slipResearch.prepare(p);
@@ -85,7 +109,8 @@ const ehr = (() => {
   const fmt = (n) => n.toFixed(4);
   const pct = (n) => (100 * n).toFixed(1) + "%";
   function metrics(r) {
-    const section = node("div", null, "ehrReport");
+    const section = disclosure("Advanced model scores");
+    section.classList.add("ehrReport");
     const model = {
       normal: "Normal distribution",
       logistic: "Logistic regression",
@@ -194,24 +219,71 @@ const ehr = (() => {
         "Reading the scores",
         node(
           "p",
-          "Brier averages squared probability errors. Log loss penalizes confident mistakes. Calibration error averages the absolute model-to-observed gap across bands, weighted by sample count.",
+          "Brier measures how far the chances we gave were from the results. Zero is perfect. Log loss penalizes confident mistakes. Calibration error averages the absolute model-to-observed gap across bands, weighted by sample count.",
         ),
       ),
     );
-    return section;
+    const summary = node("div");
+    const expected =
+      r.bins.reduce((total, [, n, avg]) => total + n * avg, 0) / r.n;
+    const hits = r.bins.reduce(
+      (total, [, n, , actual]) => total + Math.round(n * actual),
+      0,
+    );
+    summary.append(
+      node("p", "Historical model test · Over"),
+      node(
+        "b",
+        "Model average " + pct(expected) + " · Actual hits " + pct(hits / r.n),
+      ),
+      node(
+        "p",
+        hits.toLocaleString("en-US") +
+          " of " +
+          r.n.toLocaleString("en-US") +
+          " results cleared a research line. The test line comes from past games. These results do not measure sportsbook picks.",
+      ),
+      section,
+    );
+    return summary;
   }
   async function dashboard(league, key) {
     const token = open("EHR research");
     const state = node("div", "Loading model results…");
     state.setAttribute("role", "status");
     content.append(
-      node("div", "Expected hit rate · Experimental", "ehrStatus"),
+      node("div", "Compare a player’s projection", "ehrStatus"),
       node(
         "p",
-        "Accuracy & calibration at research cutoffs. No validated forecasts for sportsbook lines.",
+        "Pick a player and tap EHR next to a line. Compare the projected stat, past hits and odds. No validated forecasts for hit percentages yet.",
       ),
+      action(
+        "Find a player",
+        () => {
+          modal.close();
+          allPlayers();
+        },
+        "btn",
+      ),
+      node("h3", "Past model results"),
       state,
     );
+    const picks = legs.filter(
+      (p) => p.playerId?.startsWith(league + "-") && p.market && p.book,
+    );
+    if (picks.length) {
+      const list = node("div");
+      list.append(node("strong", "Your slip"));
+      for (const p of picks)
+        list.append(
+          action(
+            p.name + " · " + pickLabel(p) + " · " + p.book,
+            () => inspect(p),
+            "jump",
+          ),
+        );
+      content.insertBefore(list, content.querySelector(".btn"));
+    }
     try {
       report ??= localJSON("ehr-validation");
       const data = await report;
