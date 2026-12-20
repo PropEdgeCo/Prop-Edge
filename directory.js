@@ -1208,7 +1208,8 @@ function teamForm(games, date, team, limit) {
 function matchupSheet(games, date, teams, league, pair = false) {
   const panel = disclosure(pair ? "Matchup research" : "Team cheatsheet");
   panel.classList.add("formSheet");
-  panel.append(ehr.shortcut(league,"EHR unavailable · Model results →"));
+  panel.append(ehr.shortcut(league,"EHR · Model results →"));
+  panel.addEventListener("toggle",()=>{if(panel.open) lineModel.matchup(panel,league,date,teams)}, {once:true});
   if (league === "NFL") return defenseSheet(panel, teams, league);
   const limit = node("select", null, "search");
   limit.setAttribute("aria-label", "Games per team");
@@ -1361,6 +1362,7 @@ function defenseSheet(panel, teams, league) {
 }
 
 async function profileHistory(p, league, index) {
+  const modelReady = lineModel.load(league);
   let d = {
     id: p.id,
     name: p.name,
@@ -1391,6 +1393,7 @@ async function profileHistory(p, league, index) {
     if (d.games.length) d.period = String(index.season - 1);
   }
   d.lastTeam = p.last_recorded_team;
+  await modelReady;
   return d;
 }
 
@@ -1482,6 +1485,8 @@ async function profileHistory(p, league, index) {
                       ? "points rebounds assists threes steals blocks turnovers field_goal_attempts points_rebounds points_assists rebounds_assists points_rebounds_assists"
                       : "passing_yards attempts completions passing_tds passing_interceptions carries rushing_yards rushing_tds targets receptions receiving_yards receiving_tds def_tackles_solo def_sacks";
                   for (const k of metrics.split(" ")) {
+                    const projections=[left,right].map(d=>lineModel.project(lineModel.history(d.games.filter(g=>g.season_type==="REG")),k,index.season+"-08-01",null,lineModel.context(d,league)));
+                    if(projections.some(p=>Number.isFinite(p.estimate)))row("EHR · "+marketLabel(k),projections.map(p=>Number.isFinite(p.estimate)?lineModel.fmt(p.estimate)+" · "+p.date:"—"));
                     if (
                       samples.some((g) =>
                         g.some((x) => Number.isFinite(x.stats[k])),
@@ -1496,7 +1501,7 @@ async function profileHistory(p, league, index) {
                     table,
                     node(
                       "p",
-                      "Regular season · latest matching games per player, possibly across seasons. Mean · recorded/games. — means unavailable. Historical only.",
+                      "Regular season · latest matching games per player, possibly across seasons. Mean · recorded/games. — means unavailable. EHR rows show upcoming games and ignore history filters.",
                       "muted",
                     ),
                   );

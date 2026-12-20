@@ -197,6 +197,8 @@ test("public research shows only held-out aggregates and supports keyboard navig
   await home.press("Enter");
   const dialog = page.getByRole("dialog", { name: "EHR research" });
   await expect(dialog).toContainText("No validated forecasts");
+  await expect(dialog.getByLabel("Projection market")).toBeVisible();
+  await dialog.getByText(/Archived v1/).click();
   const menu = dialog.getByLabel("EHR sport and market");
   await expect(menu.locator("option")).toHaveCount(12);
   for (const key of ["nfl/passing_yards", "nba/points"]) {
@@ -276,23 +278,34 @@ test("provider link review prevents changed picks and mixed books",async({page})
  await expect(page.locator("#copyResearch")).toBeVisible()
 })
 
-test("projected line, error replay, missing games and exact stat combinations",async({page})=>{
+test("only a current exact EHR forecast survives version, player, date and market checks",async({page})=>{
  await page.goto("/")
- const report=await page.evaluate(()=>{
-   const logs=Array.from({length:20},(_,i)=>({date:"2026-01-"+String(20-i).padStart(2,"0"),stats:{points:i%2?6:4}}))
-   const run=()=>lineModel.project(logs,"points","2026-01-01")
-   const good=run(),gap=lineModel.difference(good.estimate,5.5)
-   logs[2].stats.points=null
+ const report=await page.evaluate(async()=>{
+   const data=await lineModel.load("NFL")
+   const row=structuredClone(data.rows[0])
+   const logs=Array.from({length:20},(_,i)=>({team:row.team,date:"2026-01-"+String(20-i).padStart(2,"0"),stats:{[row.market]:i%2?6:4}}))
+   Object.assign(row,{date:"2027-01-01",through:logs[0].date,issued:new Date().toISOString(),start:new Date(Date.now()+3600000).toISOString()})
+   delete row.actual
+   data.rows=[row]
+   const ref={playerId:"NFL-"+row.id,matchup:eventLabel(row)}
+   const run=(override={})=>lineModel.project(logs,row.market,"2026-01-01",null,{...ref,...override})
+   const good=run(),gap=lineModel.difference(good.estimate,good.estimate+.7)
+   const rejected=[run({playerId:"NFL-other"}),run({matchup:"other"})]
+   for(const [field,value] of Object.entries({start:new Date(0).toISOString(),version:"pe1",through:"2026-01-10"})){
+      const old=row[field];row[field]=value;rejected.push(run());row[field]=old
+   }
+   data.markets[row.market].released=false;rejected.push(run());data.markets[row.market].released=true
+   logs[2].stats[row.market]=null
    const missing=run()
    const stats={rushing_yards:-3,receiving_yards:7}
    nflCombinations(stats)
-   return {good,gap,missing,stats}
+   return {good,gap,missing,stats,rejected,row}
  })
- expect(report.good.estimate).toBeCloseTo(4.8)
- expect(report.good.count).toBe(15)
- expect(report.good.mae).toBeCloseTo(1.2)
- expect(report.good.low).toBeCloseTo(3.6)
- expect(report.good.high).toBeCloseTo(6)
+ expect(report.good.estimate).toBe(report.row.estimate)
+ expect(report.good.count).toBeGreaterThanOrEqual(100)
+ expect(report.good.low).toBeLessThanOrEqual(report.good.median)
+ expect(report.good.high).toBeGreaterThanOrEqual(report.good.median)
+ for(const result of report.rejected)expect(result.estimate).toBeUndefined()
  expect(report.gap).toBe("0.7 below the line")
  expect(report.missing.estimate).toBeUndefined()
  expect(report.stats.rushing_receiving_yards).toBe(4)
@@ -334,6 +347,42 @@ test("technical scores are collapsed and player comparisons show the recorded ev
  const dialog=page.locator("#ehrDialog")
  await expect(dialog.locator(".ehrMetrics")).toBeHidden()
  await expect(dialog).toContainText("Actual hits")
+ await dialog.getByText(/Archived v1/).click()
  await dialog.getByText("Advanced model scores").click()
  await expect(dialog.locator(".ehrMetrics")).toBeVisible()
 })
+
+test("a released pregame distribution stays fixed across alternate thresholds", async ({page}) => {
+  const source=require("../data/ehr-v2/nfl.json");
+  const r=source.rows.find(x=>x.market==="attempts"&&x.version==="pe2.0");
+  const record={...r};
+  delete record.actual;
+  await page.clock.setFixedTime(new Date(record.issued));
+  await page.route("**/data/ehr-v2/nfl.json",route=>route.fulfill({json:{...source,rows:[record]}}));
+  await page.setViewportSize({width:320,height:760});
+  await page.goto("/");
+  const result=await page.evaluate(async r=>{
+    await lineModel.load("NFL");
+    const profile=await localJSON("nfl/profiles/"+r.id);
+    await expandNFL(profile);
+    const games=profile.games.filter(g=>g.season_type==="REG"&&g.date<=r.through).sort((a,b)=>b.date.localeCompare(a.date));
+    const pick={playerId:"NFL-"+r.id,matchup:eventLabel(r),market:r.market,book:"Fixture",side:"Over"};
+    const model=lineModel.project(games,r.market,"2026-09-01",null,pick);
+    const plot=lineModel.distribution(model);
+    plot.open=true;
+    document.body.replaceChildren(plot);
+    const gaps=[],labels=[];
+    for(const line of [model.estimate-1,model.estimate+1]){
+      const el=lineModel.card(model,{...pick,line,expiresAt:line<model.estimate?r.start:r.issued});
+      labels.push(el.querySelector(".linePair > div:nth-child(2) span").textContent);
+      document.body.append(el);
+      gaps.push(el.querySelector(".lineGap").textContent);
+    }
+    return {gaps,labels,bars:plot.querySelectorAll("meter").length,mean:model.estimate,width:document.documentElement.scrollWidth}
+  },record);
+  expect(result.mean).toBe(r.estimate);
+  expect(result.gaps).toEqual(["1 above the line","1 below the line"]);
+  expect(result.labels).toEqual(["Fixture","Fixture · Last verified"]);
+  expect(result.bars).toBe(record.bins.length);
+  expect(result.width).toBeLessThanOrEqual(320);
+});

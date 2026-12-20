@@ -1,5 +1,5 @@
 // Replay each decision with only records strictly before its target date.
-const { backtest } = require("../research");
+const { backtest } = require("./legacy-control");
 const context = require("../data/nfl/context.json");
 const nfl = require("../data/nfl/profiles/index.json");
 const nba = require("../data/nba/index.json");

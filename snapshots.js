@@ -153,10 +153,11 @@ function easternStart(value) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Object.keys(summary).length)
         throw Error();
       root.replaceChildren(
+        ehr.shortcut(sport,"EHR · Pregame tests and frozen outcomes →"),
         node("strong", "Through " + day + " UTC"),
         node(
           "p",
-          "Estimates frozen before the next recorded regular-season game. Same-day results and late backfills excluded.",
+          "Archived v1 · Estimates frozen before the next recorded regular-season game. Same-day results and late backfills excluded.",
         ),
         node(
           "p",

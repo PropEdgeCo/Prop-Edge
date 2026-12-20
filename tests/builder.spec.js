@@ -308,9 +308,9 @@ test("EHR follows the selected threshold from builder to profile without adding 
     await trigger.click();
     await expect(dialog).toContainText("EHR — Unavailable");
     await expect(dialog).toContainText("Historical hits · Over " + cut);
-    const projected = games.slice(0, 5).reduce((s, g) => s + g[4], 0) / 5;
-    await expect(dialog.locator(".linePair").first().locator("b")).toHaveText([String(projected),String(cut)]);
-    await expect(dialog.locator(".lineGap")).toHaveText(Math.abs(+(projected-cut).toFixed(2))+(projected>cut?" above":" below")+" the line");
+    await expect(dialog.locator(".linePair").first().locator("b")).toHaveText(["—",String(cut)]);
+    await expect(dialog.locator(".lineGap")).toHaveCount(0);
+    await expect(dialog).toContainText("model checks did not pass");
     await expect(dialog.locator("dt")).toHaveText(["L5", "L10", "L15"]);
     for (const [i, n] of [5, 10, 15].entries()) {
       const values = games

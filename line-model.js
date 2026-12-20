@@ -1,50 +1,163 @@
 // A projected stat is in the player's units. Never turn it into a win percentage.
 const lineModel = (() => {
-  function project(games, market, start, format) {
+  const version = "pe2.0",
+    snapshots = new Map();
+  async function load(league) {
+    if (!["NBA", "NFL"].includes(league)) return;
+    const old = snapshots.get(league);
+    if (old?.until > Date.now()) return old.pending;
+    const entry = { until: Date.now() + 300000 };
+    snapshots.set(league, entry);
+    entry.pending = localJSON("ehr-v2/" + league.toLowerCase())
+      .then((data) => {
+        if (
+          data.version !== version ||
+          data.league !== league.toLowerCase() ||
+          !Array.isArray(data.rows) ||
+          !data.markets
+        )
+          throw Error();
+        entry.data = data;
+        return data;
+      })
+      .catch(() => {
+        entry.until = Date.now() + 15000;
+      });
+    return entry.pending;
+  }
+  function eligible(r, league, data) {
+    const now = Date.now(),
+      start = Date.parse(r.start),
+      issued = Date.parse(r.issued);
+    return (
+      r.version === version &&
+      r.league === league.toLowerCase() &&
+      data.markets[r.market]?.released === true &&
+      issued <= now &&
+      now < start &&
+      start - issued <= 86400000 &&
+      !("actual" in r) &&
+      r.through < r.date &&
+      r.date > data.markets[r.market].through &&
+      [r.home, r.away].includes(r.team) &&
+      [r.estimate, r.low, r.high, r.median, r.variance].every(
+        Number.isFinite,
+      ) &&
+      r.low <= r.median &&
+      r.median <= r.high &&
+      (league !== "NFL" || designation(r.id, r.team, r)?.status !== "Out")
+    );
+  }
+  function context(d, league) {
+    const event = d.propEvent || d.selectedGame;
+    return {
+      playerId: league + "-" + d.id,
+      matchup: event ? eventLabel(event) : undefined,
+    };
+  }
+  function project(games, market, start, format, ref = {}) {
+    const league = ref.playerId?.split("-")[0],
+      entry = snapshots.get(league);
+    const data = entry?.until > Date.now() ? entry.data : null;
     if (
       format === "binary" ||
       ["double_double", "triple_double", "anytime_td"].includes(market)
     )
       return { reason: "Yes/no market · no numeric line to project." };
-    if (!games.length || games[0].date < start)
-      return { reason: "No current-season record for this matchup." };
-    const values = games.map((g) => g.stats[market]);
-    if (!values.some(Number.isFinite))
-      return { reason: "No recorded values for this stat." };
-    if (games.some((g, i) => i > 0 && games[i - 1].date <= g.date))
-      return { reason: "Game dates could not be verified." };
-    const model = backtest(values);
-    if (!model)
-      return { reason: "Needs five recent values and ten past tests." };
-    if (model.mae >= model.benchmark)
+    if (!data) return { reason: "EHR data unavailable." };
+    const test = data.markets[market];
+    if (test?.released !== true)
+      return {
+        reason: test?.n
+          ? "Projection withheld · model checks did not pass."
+          : "Insufficient data for this market.",
+      };
+    const rows = data.rows.filter(
+      (r) =>
+        r.market === market &&
+        league + "-" + r.id === ref.playerId &&
+        (ref.matchup === undefined || ref.matchup === eventLabel(r)) &&
+        eligible(r, league, data),
+    );
+    const r = rows[0];
+    if (
+      rows.length !== 1 ||
+      (ref.event && !ref.matchup) ||
+      games.length < 10 ||
+      games[0].date !== r.through ||
+      games[0].date < start ||
+      games[0].team !== r.team ||
+      games
+        .slice(0, 10)
+        .some(
+          (g, i) =>
+            !Number.isFinite(g.stats[market]) ||
+            (i > 0 && games[i - 1].date <= g.date),
+        )
+    )
       return {
         reason:
-          "The five-game average did not beat the last game in past tests.",
-        tests: model.count,
+          "No matching pregame projection · check the game and latest records.",
       };
-    // Exact enumeration of historical forecast errors. No sampling noise.
-    const replay = [];
-    for (let i = 0; i + 5 < values.length; i++) {
-      const window = values.slice(i, i + 6);
-      if (!window.every(Number.isFinite)) continue;
-      const result = model.estimate + window[0] - average(window.slice(1));
-      const signed = /yards|epa|plus_minus|cpoe/.test(market);
-      replay.push(signed ? result : Math.max(0, result));
-    }
-    replay.sort((a, b) => a - b);
     const season = games
       .filter((g) => g.date >= start)
       .map((g) => g.stats[market])
       .filter(Number.isFinite);
-    const current = values.slice(0, 5);
     return {
-      ...model,
-      recent: current,
+      ...r,
+      count: test.n,
+      mae: test.mae,
+      recent: games.slice(0, 5).map((g) => g.stats[market]),
       season: average(season),
       seasonN: season.length,
-      low: replay[Math.floor(replay.length * 0.1)],
-      high: replay[Math.ceil(replay.length * 0.9) - 1],
     };
+  }
+  function distribution(model) {
+    const plot = disclosure("EHR · Outcome distribution");
+    plot.append(
+      node(
+        "p",
+        "Model outcomes · 200 equally weighted scenarios. Longest bar marks the most frequent result.",
+      ),
+    );
+    for (const [value, count] of model.bins) {
+      const bar = node("meter");
+      bar.style.width = "100%";
+      bar.max = Math.max(...model.bins.map((pair) => pair[1]));
+      bar.value = count;
+      bar.setAttribute("aria-label", value + " · " + count + " of 200");
+      const row = node("div", null, "linePair");
+      row.append(node("span", value + " · " + count + "/200"), bar);
+      plot.append(row);
+    }
+    return plot;
+  }
+  async function matchup(panel, league, date, teams) {
+    const data = await load(league);
+    if (!data) return;
+    const rows = data.rows.filter(
+      (r) =>
+        r.date === date &&
+        teams.includes(r.team) &&
+        teams.includes(r.opp) &&
+        eligible(r, league, data),
+    );
+    if (!rows.length) return;
+    const list = disclosure("EHR · Pregame projections (" + rows.length + ")");
+    for (const r of rows)
+      list.append(
+        node(
+          "p",
+          r.team +
+            " · " +
+            r.name +
+            " · " +
+            marketLabel(r.market) +
+            " " +
+            fmt(r.estimate),
+        ),
+      );
+    panel.append(list);
   }
   function history(games, day) {
     const today = new Date().toLocaleDateString("sv-SE", {
@@ -76,9 +189,17 @@ const lineModel = (() => {
     const ok = Number.isFinite(model.estimate);
     const line = p && p.format !== "binary" ? thresholdLabel(p) : null;
     pair.append(
-      tile("PropEdge", ok ? fmt(model.estimate) : "—", "Projected stat"),
+      tile("PropEdge EHR", ok ? fmt(model.estimate) : "—", "Projected stat"),
       tile(
-        book ? p.book : p?.book ? "Saved line" : "Book line",
+        book
+          ? p.book
+          : !p?.book
+            ? "Book line"
+            : stats
+              ? "Saved line"
+              : Date.parse(p.expiresAt) > Date.now()
+                ? p.book
+                : p.book + " · Last verified",
         line || (p ? sideLabel(p) : "—"),
         p ? (p.format === "binary" ? "Yes / No" : sideLabel(p)) : "Unavailable",
       ),
@@ -107,25 +228,34 @@ const lineModel = (() => {
         "How we projected it",
         node(
           "p",
-          "We average the last five games. Across " +
-            model.count +
-            " past tests, the average miss was " +
+          "EHR " +
+            version +
+            " · " +
+            eventLabel(model) +
+            " · records through " +
+            model.through +
+            ". We model form, workload, rest, venue and opponent history before comparing the book line. Average miss " +
             fmt(model.mae) +
-            " vs " +
-            fmt(model.benchmark) +
-            " using the previous game alone.",
+            " across " +
+            model.count +
+            " later player games in this market.",
         ),
         node(
           "p",
-          "Replaying past errors around this projection gives a middle 80% range of " +
+          "Middle 80% range " +
             fmt(model.low) +
             " to " +
             fmt(model.high) +
-            ". This describes model variation. Outcomes can fall outside it.",
+            " · median " +
+            fmt(model.median) +
+            " · variance " +
+            fmt(model.variance) +
+            ". Results can fall outside this range.",
         ),
         node(
           "small",
-          "Experimental · No adjustment for injuries, minutes or opponent changes.",
+          "Experimental · Gains over season averages may be chance. Assumes participation. Starting role and playing time unconfirmed. Frozen " +
+            new Date(model.issued).toLocaleString(),
         ),
       );
       root.append(detail);
@@ -168,5 +298,16 @@ const lineModel = (() => {
     }
     return root;
   }
-  return { project, history, fmt, difference, card };
+  return {
+    version,
+    load,
+    context,
+    distribution,
+    matchup,
+    project,
+    history,
+    fmt,
+    difference,
+    card,
+  };
 })();

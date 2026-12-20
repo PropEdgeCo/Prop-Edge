@@ -1,0 +1,82 @@
+# EHR engine replacement • v2
+
+Base 35f3d25d, after PR 50. Work on feature/ehr-engine-v2. No deployment, paid activity or sportsbook access.
+
+## Audit complete
+- Traced line-model.js, props.js, slip-research.js, ehr.js, research.js, propline.js, scripts/forward.js, scripts/validate.js and versioned shell. The legacy estimate is the recent five-game mean gated by in-sample absolute error vs last game. The other EHR dashboard tests derived thresholds. Neither justifies sportsbook probabilities. Retain as historical controls only.
+- Reuse scripts/ehr_data.py, historical scoring utilities, prior distribution research and verified regular-season logs. NFL nflverse CC BY 4.0 and NBA Eoin Moore CC0 per SOURCES.md. No price archive, contemporaneous lineup, reliable minutes/pace, positional defense or consistent prior-year snaps/red-zone coverage. Do not infer unknowns. Corrected logs and current indexes imply survivorship/revision risk.
+- Gate specified before fitting. Fit previous season, calibrate residuals on its last quarter of eligible dates. Select on early current season, evaluate once on dates from Nov 21 NBA or Nov 1 NFL. Require 100 fitting, 30 residual, 75 validation and 100 later cases, ten distinct test dates, improvement in test MAE vs last game, season and L5, distribution error below empirical L10, and 80% interval coverage between 70% and 90%. No public threshold percentages until separately validated on prospective, licensed, timestamped sportsbook outcomes. These are conservative release criteria, not model weights. Test dates overlap previous experiments, so prospective confirmation remains necessary.
+- Next steps in order: points, rebounds/assists/combos, NFL yards, remaining catalog, production UI replacement, regression and PR.
+
+## NBA points evaluated
+- Bayesian ridge with empirical errors selected by validation. Fit/calibrate/select/test 15,220 / 5,876 / 4,328 / 3,646. Held-out MAE 4.602 vs L5 4.746, season 4.512. CRPS 3.179 vs 3.327 and coverage 85.27%. Fails the predeclared season comparison. Keep off the public projection cards. Next prospective data must be independent.
+- Reproduce with scripts/ehr_train.py 1. Trained results cached under data/ehr-v2. XGBoost CPU 3.1.3 installed locally only. Continue through groups 2–5 in order.
+## Group 1 • training results
+Counts in order are fit, residual calibration, validation and test.
+- points bayes/empirical [15220, 5876, 4328, 3646] Held-out error or coverage gate failed
+
+## Group 2 • training results
+Counts in order are fit, residual calibration, validation and test.
+- rebounds ensemble/empirical [15021, 5697, 4252, 3573] Nonlinear scorer pending portability checks
+- assists bayes/empirical [13421, 5171, 3886, 3161] Held-out error or coverage gate failed
+- points_assists ensemble/empirical [15143, 5842, 4326, 3626] Nonlinear scorer pending portability checks
+- points_rebounds ridge/empirical [15241, 5886, 4336, 3651] Held-out error or coverage gate failed
+- rebounds_assists ridge/empirical [15208, 5844, 4301, 3626] Held-out error or coverage gate failed
+- points_rebounds_assists ridge/empirical [15264, 5901, 4337, 3654] Held-out error or coverage gate failed
+
+## Group 3 • training results
+Counts in order are fit, residual calibration, validation and test.
+- passing_yards ensemble/normal [102, 39, 148, 182] Nonlinear scorer pending portability checks
+- rushing_yards ridge/empirical [400, 177, 531, 636] Held-out error or coverage gate failed
+- receiving_yards bayes/empirical [752, 373, 1158, 1414] Held-out error or coverage gate failed
+
+## Group 4 • training results
+Counts in order are fit, residual calibration, validation and test.
+- threes ridge/empirical [13376, 5131, 3768, 3159] Held-out error or coverage gate failed
+- steals bayes/empirical [9159, 3390, 2598, 2113] Held-out error or coverage gate failed
+- blocks bayes/empirical [4264, 1438, 1277, 1024] Held-out error or coverage gate failed
+- turnovers bayes/empirical [11791, 4412, 3379, 2770] Held-out error or coverage gate failed
+- offensive_rebounds bayes/empirical [9709, 3690, 2902, 2425] Held-out error or coverage gate failed
+- defensive_rebounds bayes/empirical [14708, 5570, 4151, 3459] Held-out error or coverage gate failed
+- field_goals bayes/empirical [15220, 5876, 4328, 3646] Held-out error or coverage gate failed
+- field_goal_attempts bayes/empirical [15220, 5876, 4328, 3646] Held-out error or coverage gate failed
+- three_attempts bayes/empirical [13376, 5131, 3768, 3159] Held-out error or coverage gate failed
+- twos_made bayes/empirical [14758, 5655, 4258, 3528] Held-out error or coverage gate failed
+- twos_attempted bayes/empirical [14758, 5655, 4258, 3528] Held-out error or coverage gate failed
+- free_throws ridge/empirical [9861, 3713, 2899, 2341] Held-out error or coverage gate failed
+- free_throw_attempts ridge/empirical [9861, 3713, 2899, 2341] Held-out error or coverage gate failed
+- steals_blocks boost/empirical [12157, 4527, 3528, 2850] Nonlinear scorer pending portability checks
+
+## Group 5 • training results
+Counts in order are fit, residual calibration, validation and test.
+- attempts ridge/empirical [102, 39, 148, 182] PASS
+- completions bayes/empirical [102, 39, 148, 182] PASS
+- passing_tds ensemble/normal [102, 39, 148, 182] Nonlinear scorer pending portability checks
+- passing_interceptions ridge/empirical [102, 39, 148, 182] Held-out error or coverage gate failed
+- carries bayes/empirical [400, 177, 531, 636] Held-out error or coverage gate failed
+- rushing_tds bayes/normal [400, 177, 531, 636] Held-out error or coverage gate failed
+- targets ridge/empirical [752, 373, 1158, 1414] PASS
+- receptions bayes/empirical [752, 373, 1158, 1414] PASS
+- receiving_tds bayes/empirical [752, 373, 1158, 1414] Held-out error or coverage gate failed
+- passing_rushing_yards forest/empirical [381, 168, 519, 622] Nonlinear scorer pending portability checks
+- rushing_receiving_yards bayes/empirical [861, 417, 1308, 1557] Held-out error or coverage gate failed
+- passing_rushing_receiving_tds ridge/normal [247, 94, 337, 381] Held-out error or coverage gate failed
+- def_sacks None None No previous-season training records
+- def_tackles_solo None None No previous-season training records
+- def_interceptions None None No previous-season training records
+
+
+## Distribution and interface checkpoint
+- 39 market audits, 36 held-out evaluations. Four passed the experimental stat gate (NFL attempts, completions, targets, receptions). None qualified for public threshold probabilities. Every nonlinear winner also fails a statistical check. No production tree runner needed.
+- Public pregame freeze on Dec 20 produced 448 NFL records. Local private validation includes 4,525 NBA and 1,379 NFL linear model forecasts outside the repository. No prospective outcomes yet. Only public, approved markets use the automatic workflow.
+- Shell v52 uses the same versioned pregame lookup on profiles, slips, comparison, matchup, cheatsheet and lab screens. Legacy dashboard explicitly archived. Unsupported markets retain price and historical evidence. Next verify simulations, public ledger integrity and cross-browser behavior.
+
+## Reproduction checkpoint
+- Verified 64,925 later player-market cases for 30 portable models against cached errors, coverage, distribution scores, Brier, log loss and calibration. Bootstrap intervals include zero improvement against season averages for all four experimental releases. See data/ehr-v2/replay.json. No claims of reliable advantage.
+- 5 standard library tests and 3 numerical tests passed. Seed 48, 10,000 draws per line, largest discrepancy at the 448 frozen medians was 1.07 percentage points. Published summary uses exact discrete integration.
+- Targeted desktop suite 30/30. Lookup matched 448/448 with changed fixture negatives. Chromium axe and overflow checks on the NBA comparison dialog clean at 320, 390, 430, 820, 1440. First full run started before prior-year history loaded in a new fixture test. Isolated corrected test passed. Full CI required before review.
+
+## PR #51 • integration verification
+- Browser audit on the Dec 20 snapshot confirmed matching EHR attempts and completions for Jared Goff and Joe Burrow in the 320px comparison table. Goff's attempts mean was 29.67 with 27 distinct simulated outcomes. The profile correctly left the book price empty. No automated axe violations in the expanded profile or horizontal overflow.
+- Fixed the profile label for current versus expired reference lines and loaded the snapshot alongside player history. All three affected desktop cases passed including alternate thresholds. Local history audit, history tests, injuries, publication, touchdowns and 19 Worker tests passed.
+- [PR #51](https://github.com/PropEdgeCo/Prop-Edge/pull/51) tracks final clean CI, including Android and WebKit. Follow its head checks for the definitive result. Physical-device review, later prospective outcomes and approved rollout remain open. No provider or infrastructure changes needed.

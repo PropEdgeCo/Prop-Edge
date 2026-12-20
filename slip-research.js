@@ -175,7 +175,7 @@ const slipResearch = (() => {
     const projection =
       legReport(p)?.status === "Out"
         ? { reason: "Reported out · projection unavailable." }
-        : lineModel.project(games, p.market, start, p.format);
+        : lineModel.project(games, p.market, start, p.format,p);
     out.append(lineModel.card(projection, p, book, stats));
     if (!Number.isFinite(projection.estimate) && p.format !== "binary") {
       const recentValues = recent.slice(0,5).map(g=>g.stats[p.market]).filter(Number.isFinite);
@@ -314,7 +314,7 @@ const slipResearch = (() => {
   async function projected(p) {
     const { games, start } = await read(p);
     if (legReport(p)?.status === "Out") return { reason: "Reported out" };
-    return lineModel.project(prior(games, p), p.market, start, p.format);
+    return lineModel.project(prior(games, p), p.market, start, p.format,p);
   }
   async function prepare(p) {
     const { games, start } = await read(p);

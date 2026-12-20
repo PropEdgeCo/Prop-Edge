@@ -375,3 +375,10 @@ The projected line uses the existing Lab five-game model. On strictly earlier re
 For variation we replay each historical signed error once around the current estimate, bounding nonnegative stats at zero. The middle 80% of replayed values describe sensitivity to past errors. Enumerating all errors avoids random sampling noise. This is not a calibrated prediction interval. The separate tests at derived thresholds in EHR.md do not validate player-level probabilities against book lines.
 
 Historical hits grade the requested side and threshold, excluding missing results and pushes. American odds are converted to the price's break-even rate, including margin. Only one simultaneous opposite price at the same event, player, market, format, threshold and book allows proportional margin removal. The displayed rate does not reveal a book's private forecast. Alternate selections change comparisons without changing the player's independent estimate.
+
+### Pregame projections · v52
+
+- [x] Retire v51 five-game estimates and scheduled v1 scoring. Old scripts and data remain historical controls.
+- [x] Train by market, freeze eligible forecasts, compare against the selected line and retain season and historical evidence separately.
+- [x] Document [model gates, limitations and reproduction](EHR_V2.md) and maintain [progress](EHR_PROGRESS.md).
+- [ ] After approval verify shell v52, scheduled tracking and Pages output. No public hit probabilities without independent validation against actual pregame sportsbook thresholds.

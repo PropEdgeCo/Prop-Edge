@@ -1,3 +1,5 @@
+> Archived v1 research. See [current EHR methodology](EHR_V2.md) and [progress](EHR_PROGRESS.md).
+
 # Expected hit rate research · 19 December 2026
 
 **Publication decision — withhold all EHR values.** There is no time-aligned archive of verified historical sportsbook thresholds, both prices, settlement rules and pregame information. The experiment below tests relative performance at reproducible research cutoffs only. No selection, payout or profit recommendations.

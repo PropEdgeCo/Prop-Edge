@@ -1,25 +1,5 @@
 const average = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 
-// Newest first. The target itself and newer observations never enter its forecast.
-function backtest(values) {
-  const errors = [],
-    naive = [];
-  for (let i = 0; i + 5 < values.length; i++) {
-    const sample = values.slice(i, i + 6);
-    if (!sample.every(Number.isFinite)) continue;
-    errors.push(Math.abs(sample[0] - average(sample.slice(1))));
-    naive.push(Math.abs(sample[0] - sample[1]));
-  }
-  if (errors.length < 10 || !values.slice(0, 5).every(Number.isFinite))
-    return null;
-  return {
-    count: errors.length,
-    mae: average(errors),
-    benchmark: average(naive),
-    estimate: average(values.slice(0, 5)),
-  };
-}
-
 function summarize(games) {
   const summaries = {};
   for (const key of new Set(games.flatMap((g) => Object.keys(g.stats)))) {
@@ -333,36 +313,9 @@ function matchup(d, out) {
   select.onchange();
 }
 function researchActions(d, key, out, add, line) {
-  const values = d.games
-    .filter((g) => g.season_type === "REG")
-    .map((g) => g.stats[key]);
-  const result = d.priorOnly ? null : backtest(values);
-  if (!result)
-    add(
-      d.priorOnly
-        ? "Prior season · no estimate"
-        : "Insufficient data for forecast",
-    );
-  else {
-    add(
-      result.mae < result.benchmark
-        ? "5-game estimate · " + result.estimate.toFixed(2) + " (experimental)"
-        : "No improvement over last game · estimate withheld",
-    );
-    out.append(
-      disclosure(
-        "Walk-forward test",
-        result.count +
-          " predictions · mean absolute error " +
-          result.mae.toFixed(2) +
-          " vs " +
-          result.benchmark.toFixed(2) +
-          " repeating the previous game. Excludes matchup and lineup changes.",
-      ),
-    );
-  }
+  out.append(disclosure("Walk-forward test","EHR compares pregame estimates against later games, the previous game, recent form and the season average. Historical hit counts describe past games only.",ehr.shortcut(selectedProfile.league,"Check model results",key)));
 }
-if (typeof module !== "undefined") module.exports = { backtest, summarize };
+if (typeof module !== "undefined") module.exports = { summarize };
 
 function sideLabel(q) {
   if (q.format === "binary" || q.format === "milestone")

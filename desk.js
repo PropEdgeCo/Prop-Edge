@@ -480,7 +480,7 @@ function renderSaved() {
     name.placeholder="Name this slip";
     name.setAttribute("aria-label","Saved slip name");
     name.value=typeof s.label==="string"?s.label.slice(0,48):"";
-    const details = disclosure("", name, body, status);
+    const details = disclosure("", name, node("small", (s.modelVersion===lineModel.version?"Saved under "+lineModel.version:"Earlier slip")+" · EHR checks current projections when reopened."), body, status);
     function title(){
       details.firstChild.textContent=(name.value.trim() || s.picks[0].name) + " · " + s.picks.length +
          (s.picks.length===1?" pick · ":" picks · ") + s.outcome;
@@ -518,7 +518,7 @@ function renderSaved() {
 }
 $("saveSlip").onclick = () => {
   if (!legs.length) return;
-  saved.unshift({ picks: legs.slice(), outcome: "Pending" });
+  saved.unshift({ modelVersion:lineModel.version,picks: legs.slice(), outcome: "Pending" });
   persist("saved", saved);
   renderSaved();
   $("saveSlip").disabled = true;
