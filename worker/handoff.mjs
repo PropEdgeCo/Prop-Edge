@@ -71,13 +71,14 @@ export function resolveSlip(store, rows, now) {
       offers.length !== 1 ||
       q.price !== price ||
       q.updatedAt !== updated ||
-      !q.privateId ||
+      !Array.isArray(q.privateId) ||
+      q.privateId.length !== 7 ||
       !(Date.parse(updated) <= now && now - Date.parse(updated) < 300000)
     )
       return;
     ids.push(q.privateId);
   }
-  if (new Set(ids).size === rows.length) return ids;
+  if (new Set(ids.map((r) => r[0])).size === rows.length) return ids;
 }
 export async function transfer(
   store,
@@ -102,7 +103,7 @@ export async function transfer(
   if (!ids) return null;
   store.write("links", { day, count: usage.count + 1, next: now + 5000 });
   const url = new URL("https://api.prop-line.com/v1/bet-links/parlay");
-  url.searchParams.set("outcome_ids", ids.join(","));
+  url.searchParams.set("outcome_ids", ids.map((r) => r[0]).join(","));
   const response = await provider(url, {
     headers: { "X-API-Key": key },
     redirect: "error",
@@ -126,7 +127,20 @@ export async function transfer(
     book !== rows[0][5] ||
     !Array.isArray(legs) ||
     legs.length !== ids.length ||
-    !legs.every((leg, i) => leg?.outcome_id === ids[i]) ||
+    // IDs can survive line movement. Require the provider to echo the full tuple.
+    !legs.every(
+      (leg, i) =>
+        leg &&
+        [
+          leg.outcome_id,
+          leg.event_id,
+          leg.market_key,
+          leg.period ?? null,
+          leg.name,
+          leg.description ?? null,
+          leg.point ?? null,
+        ].every((value, j) => value === ids[i][j]),
+    ) ||
     typeof bet_link !== "string" ||
     bet_link.length > 4096 ||
     !bet_link.startsWith("https://" + hosts.get(book) + "/") ||

@@ -226,12 +226,14 @@ export function normalize(e, ctx, now) {
         const key = [market, b.key, side, line, format].join("/");
         const previous = map.get(key);
         const linkId = ["fanduel","draftkings","fanatics"].includes(b.key) &&
-          Number.isSafeInteger(o.outcome_id) && o.outcome_id>0 ? String(o.outcome_id) : null;
+          Number.isSafeInteger(o.outcome_id) && o.outcome_id>0 && e.id != null
+          ? [String(o.outcome_id),String(e.id),m.key,m.period??null,o.name,o.description??null,o.point??null]
+          : null;
         if (!previous || previous[5] < t)
           map.set(key, [market, b.key, side, line, o.price, t, alt, format, ...(linkId ? [linkId] : [])]);
         else if (previous[5] === t && previous[4] !== o.price)
           previous[4] = null;
-        else if (previous[5] === t && previous[8] !== linkId) previous.splice(8);
+        else if (previous[5] === t && JSON.stringify(previous[8]) !== JSON.stringify(linkId)) previous.splice(8);
       }
     }
   }
