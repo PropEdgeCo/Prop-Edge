@@ -65,6 +65,8 @@ for (const width of [320, 390, 1280]) {
     await row.click();
     const chart = page.locator(".marketDetail");
     await expect(chart.locator(".bars button")).toHaveCount(5);
+    await expect(chart.locator(".recordedDistribution")).toContainText("Simulation withheld");
+    await expect(chart.locator(".recordedDistribution")).toContainText("Push");
     await chart.locator(".bars button").last().click();
     await expect(chart.locator(".history small")).toContainText("Push");
     await chart.locator("summary").first().click();

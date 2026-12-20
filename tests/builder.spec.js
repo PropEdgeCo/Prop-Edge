@@ -410,3 +410,20 @@ for (const league of ["NFL", "NBA"])
       expect(totals[0]).toBe(totals[1]);
     },
   );
+
+test("alternate EHR opens recorded outcomes on the profile and returns to the builder",async({page})=>{
+ await board(page,"NBA")
+ const lab=page.locator("#builderLab")
+ await lab.locator(".guidedPlayer").filter({hasText:"Luka"}).click()
+ await lab.getByLabel("Select stat").selectOption("points")
+ await lab.getByLabel("Line for Points").selectOption("21.5")
+ await lab.locator(".ehrPick").click()
+ await page.getByRole("button",{name:/View recorded distribution/}).click()
+ const panel=page.locator(".recordedDistribution")
+ await expect(panel).toHaveAttribute("open","")
+ await expect(panel).toContainText("Past games only")
+ await expect(page.locator(".marketDetail")).toContainText("21.5")
+ await page.locator(".returnToBuilder").click()
+ await expect(lab.getByLabel("Line for Points")).toHaveValue("21.5")
+ await expect(page.locator("#slipSize")).toHaveText("0")
+})

@@ -843,6 +843,21 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
       tests,
     );
     history.classList.add("historyTest");
+    const frequencies = new Map();
+    for (const g of eligible) {
+      const value = g.stats[key];
+      frequencies.set(value, (frequencies.get(value) || 0) + 1);
+    }
+    const counts = node("div");
+    for (const [value, n] of [...frequencies].sort((a,b) => a[0]-b[0])) {
+      counts.append(node("div", value + " · " + n + "/" + eligible.length +
+        (ref ? " · " + grade(value, ref.line) : "")));
+    }
+    const recorded = disclosure("Recorded distribution · " + windowName,
+      node("p", "Past games only. Simulation withheld pending validation at sportsbook lines."),
+      counts);
+    recorded.classList.add("recordedDistribution");
+    metrics.append(recorded);
     metrics.append(history);
     metrics.append(readingGuide(key, ref));
     if (researchMode === "Advanced")

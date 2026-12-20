@@ -1,6 +1,6 @@
 // Public, aggregate model evaluation only. No validated line-level model exists.
 const ehr = (() => {
-  let report,
+  let simulations, report,
     serial = 0;
   let modal, title, close, content, expiry;
   function initialize() {
@@ -39,7 +39,7 @@ const ehr = (() => {
     return b;
   }
   function selection(p) {
-    const b = action("EHR —", () => inspect(p), "ehrPick");
+    const b = action("EHR —", () => inspect(p,b), "ehrPick");
     b.setAttribute("aria-haspopup", "dialog");
     b.setAttribute(
       "aria-label",
@@ -52,7 +52,7 @@ const ehr = (() => {
     );
     return b;
   }
-  async function inspect(p) {
+  async function inspect(p,openerButton) {
     const token = open("Expected hit rate");
     const league = p.playerId?.split("-")[0];
     const body = node("div", "Loading history…", "ehrHistory");
@@ -68,6 +68,15 @@ const ehr = (() => {
       body,
       shortcut(league, "Accuracy & calibration →", p.market),
     );
+    const quotes = liveBooks().filter(q => samePick(p, q));
+    const trigger = openerButton;
+    if (trigger && !legStatus(p) && quotes.length === 1) {
+      const chart = action("View recorded distribution →", () => {
+        modal.close();
+        openOfferChart(quotes[0], trigger, false, true);
+      }, "jump");
+      content.append(chart);
+    }
     try {
       const paint = await slipResearch.prepare(p);
       if (token !== serial || !modal.open) return;
@@ -240,7 +249,33 @@ const ehr = (() => {
         ? exact
         : Object.keys(data).find((id) => id.startsWith(prefix));
       const results = node("div");
-      menu.onchange = () => results.replaceChildren(metrics(data[menu.value]));
+      menu.onchange = () => {
+        const id = menu.value;
+        results.replaceChildren(metrics(data[id]));
+        const label = node("div", "Loading distribution results…");
+        const panel = disclosure("Distribution test · Experimental", label);
+        results.prepend(panel);
+        panel.ontoggle = async () => {
+          if (!panel.open) return;
+          try {
+            simulations ??= localJSON("simulation-validation");
+            const r = (await simulations)[id];
+            if (!r) throw Error();
+            const model = { gaussian:"Rounded normal", empirical:"Historical resampling", regression:"Regression with training residuals" }[r.model];
+            label.replaceChildren(
+              node("strong", model + " · " + r.n + " test cases"),
+              node("p", r.start + " – " + r.end + " · Research cutoffs only. Separate from the original classifier below."),
+              node("p", "Distribution error (CRPS) " + fmt(r.crps) + " vs " + fmt(r.baseline) + " for historical resampling. Lower is better."),
+              node("p", "Brier " + fmt(r.brier) + " vs " + fmt(r.frequency) + " for smoothed frequency. Log loss " + fmt(r.loss) + " · calibration gap " + pct(r.gap)),
+              node("p", "95% interval for Brier difference by date · " + r.interval.map(fmt).join(" to ")),
+              node("p", "Central 90% range covered " + pct(r.coverage) + " of actual outcomes. No player probabilities released.")
+            );
+          } catch {
+            simulations = undefined;
+            label.textContent = "Distribution results unavailable.";
+          }
+        };
+      };
       menu.onchange();
       state.replaceChildren(menu, results);
     } catch {

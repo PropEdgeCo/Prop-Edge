@@ -661,7 +661,7 @@ function drawBooks(panel, offers, restoring = false) {
   }
   if (builder && chosenGame) updateBookButtons();
 }
-function openOfferChart(quote, button, compare) {
+function openOfferChart(quote, button, compare, distribution = false) {
   if (!quoteEvent(quote)?.offers.includes(quote) || Date.parse(quoteEvent(quote).startsAt) <= Date.now() || unavailableOffer(quote, quoteEvent(quote))) {
     refreshBooks();
     return;
@@ -674,6 +674,7 @@ function openOfferChart(quote, button, compare) {
     top: button.getBoundingClientRect().top,
     quote,
     pick: bookedLeg(quote),
+    distribution,
     compare,
     builderOpen: $("builderLab").open,
   };
