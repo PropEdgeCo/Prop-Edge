@@ -1,0 +1,28 @@
+name: NFL pull request validation
+on:
+  pull_request:
+    paths:
+      - scripts/collect_nfl.py
+      - scripts/build_nfl_profiles.py
+      - scripts/touchdowns.py
+      - scripts/ehr_data.py
+      - scripts/audit-history.py
+      - scripts/validate-nfl.sh
+      - scripts/context.py
+      - scripts/roster.py
+      - .github/workflows/update_nfl.yml
+      - .github/workflows/validate_nfl.yml
+permissions:
+  contents: read
+concurrency:
+  group: nfl-validation-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/validate-nfl.sh

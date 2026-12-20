@@ -2,10 +2,14 @@ name: NFL data validation
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - scripts/collect_nfl.py
       - scripts/build_nfl_profiles.py
       - scripts/touchdowns.py
+      - scripts/ehr_data.py
+      - scripts/audit-history.py
+      - scripts/validate-nfl.sh
       - scripts/context.py
       - scripts/roster.py
       - .github/workflows/update_nfl.yml
@@ -23,12 +27,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/collect_nfl.py
-      - run: python3 scripts/build_nfl_profiles.py
-      - run: python3 scripts/context.py
-      - run: python3 scripts/roster.py
-      - run: python3 scripts/audit-history.py nfl
-      - run: python3 scripts/touchdowns.py
+      - run: bash scripts/validate-nfl.sh
       - uses: actions/upload-artifact@v4
         with:
           name: validated-nfl-weekly
