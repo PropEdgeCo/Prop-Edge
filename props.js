@@ -271,6 +271,8 @@ function renderMarkets(profile, root) {
       Math.min(2147483647, Math.max(1, deadline - Date.now() + 1)),
     );
   }
+  const prior = lineModel.history(logs,d.propEvent?.date);
+  const seasonStart = d.context?.fixtures?.[0]?.[0] || d.season + "-08-01";
   const keys = [
     ...new Set([
       ...quotes.map((q) => q.market),
@@ -352,7 +354,7 @@ function renderMarkets(profile, root) {
   head.append(refresh);
   root.append(
     head,
-    ehr.shortcut(profile.league, "EHR unavailable · Model results →"),
+    ehr.shortcut(profile.league, "Projection guide →"),
   );
   const feedStatus = propLine.status(profile.league, d.id);
   const activeMarkets = new Set(
@@ -393,6 +395,9 @@ function renderMarkets(profile, root) {
       const row = action("", () => expand(key), "propColumns marketRow");
       row.dataset.market = key;
       row.setAttribute("aria-expanded", "false");
+      const estimate = profile.league === "NFL" && designation(d.id,d.lastTeam,d.propEvent || d.selectedGame)?.status === "Out"
+        ? {reason:"Reported out · projection unavailable."}
+        : lineModel.project(prior,key,seasonStart,offers[0]?.format);
       function paint(quote) {
         const name = node("span", option.textContent);
         if (quote)
@@ -436,7 +441,8 @@ function renderMarkets(profile, root) {
             row.append(cell);
           }
         }
-        if (!quote) name.append(node("small", "Avg · no line · EHR —"));
+        if(Number.isFinite(estimate.estimate)) name.append(node("small", "Projected "+lineModel.fmt(estimate.estimate),"accent"));
+        if (!quote) name.append(node("small", "Avg · no line"));
         else if (
           [5, 10, 15].some(
             (n) => grades(logs.slice(0, n), key, quote.line).Push,
@@ -678,10 +684,10 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
     );
     const eligible = games.filter((g) => Number.isFinite(g.stats[key]));
     metrics.replaceChildren();
-    if (!picked.length)
-      metrics.append(
-        ehr.shortcut(sport, "EHR unavailable · No book line", key),
-      );
+    if (!picked.length) {
+      const out = selectedProfile.league === "NFL" && designation(d.id,d.lastTeam,d.propEvent || d.selectedGame)?.status === "Out";
+      metrics.append(lineModel.card(out ? {reason:"Reported out · projection unavailable."} : lineModel.project(lineModel.history(logs),key,cutoff)));
+    }
     for (const q of picked) {
       if (quoteEvent(q) && q.player && q.playerName) {
         const link = ehr.selection(bookedLeg(q));
