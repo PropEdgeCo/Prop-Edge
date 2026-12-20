@@ -371,16 +371,18 @@ test("a released pregame distribution stays fixed across alternate thresholds", 
     const plot=lineModel.distribution(model);
     plot.open=true;
     document.body.replaceChildren(plot);
-    const gaps=[];
+    const gaps=[],labels=[];
     for(const line of [model.estimate-1,model.estimate+1]){
-      const el=lineModel.card(model,{...pick,line});
+      const el=lineModel.card(model,{...pick,line,expiresAt:line<model.estimate?r.start:r.issued});
+      labels.push(el.querySelector(".linePair > div:nth-child(2) span").textContent);
       document.body.append(el);
       gaps.push(el.querySelector(".lineGap").textContent);
     }
-    return {gaps,bars:plot.querySelectorAll("meter").length,mean:model.estimate,width:document.documentElement.scrollWidth}
+    return {gaps,labels,bars:plot.querySelectorAll("meter").length,mean:model.estimate,width:document.documentElement.scrollWidth}
   },record);
   expect(result.mean).toBe(r.estimate);
   expect(result.gaps).toEqual(["1 above the line","1 below the line"]);
+  expect(result.labels).toEqual(["Fixture","Fixture · Last verified"]);
   expect(result.bars).toBe(record.bins.length);
   expect(result.width).toBeLessThanOrEqual(320);
 });

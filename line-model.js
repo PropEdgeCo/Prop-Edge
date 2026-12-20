@@ -191,7 +191,15 @@ const lineModel = (() => {
     pair.append(
       tile("PropEdge EHR", ok ? fmt(model.estimate) : "—", "Projected stat"),
       tile(
-        book ? p.book : p?.book ? "Saved line" : "Book line",
+        book
+          ? p.book
+          : !p?.book
+            ? "Book line"
+            : stats
+              ? "Saved line"
+              : Date.parse(p.expiresAt) > Date.now()
+                ? p.book
+                : p.book + " · Last verified",
         line || (p ? sideLabel(p) : "—"),
         p ? (p.format === "binary" ? "Yes / No" : sideLabel(p)) : "Unavailable",
       ),

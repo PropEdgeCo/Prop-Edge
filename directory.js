@@ -1362,7 +1362,7 @@ function defenseSheet(panel, teams, league) {
 }
 
 async function profileHistory(p, league, index) {
-  await lineModel.load(league);
+  const modelReady = lineModel.load(league);
   let d = {
     id: p.id,
     name: p.name,
@@ -1393,6 +1393,7 @@ async function profileHistory(p, league, index) {
     if (d.games.length) d.period = String(index.season - 1);
   }
   d.lastTeam = p.last_recorded_team;
+  await modelReady;
   return d;
 }
 
