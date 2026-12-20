@@ -97,3 +97,42 @@ cmp "$archive/public.json" data/ehr-validation.json
 ```
 
 The exporter takes aggregate reports only. It checks bin populations and weighted calibration error, and stops on settled prospective results. Future refreshes must update the snapshot date, investigate new outcomes, and undergo review. A changed dataset produces a different experiment.
+
+## v49 distribution experiment
+
+**Publication remains blocked for every player and every sportsbook line.** The previous classifier benchmark tested smoothed frequency, normal, logistic and boosted classifiers on derived cutoffs. Its weights were fitted, with no evidence of a hand-weighted production probability. The fifth-lowest-of-ten threshold and five positive workload observations are research eligibility choices. The old classifier cannot supply a coherent outcome distribution for multiple thresholds. The public v49 experiment is separate and adds aggregate evidence to Accuracy & calibration. The player page reports recorded outcomes only. No simulated number is a published player estimate.
+
+### Method and audit
+
+The input snapshot is b430abf1. Use the licensed logs and restrictions listed above. Fit each league and market independently. Require ten consecutive recorded observations with known values, venue and sufficient activity. Missing values are never filled as losses. Training uses games before September 2026 for NFL and October 2026 for NBA. The final quarter of training dates supplies out-of-fit residuals. Validation ends before November 1 for NFL and November 21 for NBA. All later games are held out of fitting and selection. These dates overlap prior PropEdge experiments and are not a pristine prospective sample. The latest inputs end on December 17 and 18 respectively.
+
+Three candidate distributions use 200 equally weighted quantiles per case. Empirical resampling repeats each prior-ten result equally. Rounded Gaussian uses prior-ten sample variance. Linear regression learns standardized coefficients and shifts the training residual distribution to the predicted mean. Discrete outcomes are rounded, with nonnegative support except yardage. No arbitrary confidence weights. Regression predictors include mean, sample deviation, change in workload, log days since appearance, home and neutral indicators, within-season and recent deviations from mean and historical opponent residual. The latter averages eligible opposing player departures from prior means within each game date, then over up to ten prior dates. Only prior dates contribute. No prior context gives a neutral deviation. This proxy is sensitive to coverage and roles. Coefficients show conditional associations, not causal importance. No unsupported pace, lineup, injury, positional or retrospective full-season defense adjustments.
+
+Choose the smallest validation continuous ranked probability score (CRPS) per market. Lower is better. Use exact grid masses to score held-out overs at the research cutoff. Report Brier, clipped log loss, calibration bins, absolute median error, central interval coverage, width and CRPS. Compare against the empirical distribution and smoothed frequency. Day-cluster resampling estimates uncertainty of Brier differences and band-level historical rates. Dependence across dates remains. Neither band rates nor Monte Carlo error supply individual forecast confidence. No independence multiplication.
+
+For a private selection, use distribution(grid, line, seed=seed) on its saved grid. Use the same seed for alternates. The histogram, mean, median, discrete central 90% interval and separate strict over, under and push masses describe an appearance. A missing appearance or unknown settlement is unresolved. An integer tie is a push. The 10,000 draws approximate the grid and do not create new evidence. Model error and tail behavior remain material. No live deployment or provider calls are needed.
+
+### Evidence
+
+The 25,618 held-out player-market cases overlap across players and markets. Regression won validation CRPS for all six NBA markets. The NFL selected empirical rushing yards and Gaussian for the other five. Held-out NBA points Brier was 0.2385 vs 0.2492 for smoothed history. NFL receiving yards was worse at 0.2626 vs 0.2498. See data/simulation-validation.json for all markets. Central 90% coverage was only 80.8% for rushing yards. No evidence here establishes accuracy at actual sportsbook thresholds, for combined slips or against bookmaker prices.
+
+On December 20 UTC, 1,281 future cases were frozen privately with 12,810,000 draws. All were pending at initial scoring. The average absolute over-rate difference from the grid was 0.00388 and maximum 0.0163. Keep the private file outside Pages, never upload to Actions or commit it. The workspace copy requires retention for future scoring. No automated public forecasts.
+
+Paired research-cutoff overs on identical dates and teams gave same-player phi 0.597 for NFL receiving yards and receptions (1,387 pairs in 101 games) and 0.117 for NBA points and assists (3,170 in 175 games). Teammate values were 0.021 and 0.027, opposing player values −0.007 and 0.008 respectively. These pooled counts reuse games and obscure matchup variation. They cannot validate independence or a joint forecast.
+
+### Reproduction
+
+Use Python with NumPy 2.3.5, SciPy 1.17.0 and scikit-learn 1.8.0. The following commands use the checked-out snapshot. Changing inputs will change the output.
+
+```sh
+python3 scripts/test_ehr.py
+python3 scripts/test_simulation.py
+python3 scripts/simulation.py > /tmp/aggregate.json
+python3 scripts/simulation_public.py < /tmp/aggregate.json | cmp - data/simulation-validation.json
+python3 scripts/simulation_pairs.py
+# Separate new issuance only, with a new filename outside the repository
+python3 scripts/simulation.py --freeze ../new-private.json > /tmp/aggregate-new.json
+python3 scripts/simulation.py --score ../new-private.json
+```
+
+Before releasing a market, collect permitted pregame threshold, price and settlement records, preserve an independent chronological evaluation and verify calibration, uncertainty, missing participation, alternate thresholds and subgroup stability prospectively. Never backdate a prediction.

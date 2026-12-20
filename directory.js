@@ -877,6 +877,14 @@ function drawDirectory(more = false) {
               document.querySelector(".marketDetail")?.prepend(back);
             }
             const books = document.querySelector(".marketDetail details");
+            if (origin.distribution) {
+              const recorded = document.querySelector(".marketDetail .recordedDistribution");
+              if (recorded) {
+                recorded.open = true;
+                recorded.querySelector("summary").focus();
+                recorded.scrollIntoView({block:"center"});
+              }
+            }
             if (origin.compare && books?.querySelector("select"))
               books.open = true;
           } else {

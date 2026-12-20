@@ -350,3 +350,7 @@ Automated checks on local candidate in desktop Chromium at 390px using axe-core 
 ### v48 sportsbook review
 - [x] Reproduce missing destinations, check official transfer contract, test private ID matching and isolated research sharing.
 - [ ] After approval check live Worker refresh and quota, Pages cache migration and physical sportsbook app behavior. See worker/README.md.
+
+### v49 research review
+- [x] Compare 12 market distributions, freeze private research cases, reproduce the aggregate export, and test exact alternate-line navigation.
+- [ ] Rescore frozen cases after outcomes become available. Keep individual probabilities disabled pending independent sportsbook-line validation. See EHR.md.
