@@ -92,6 +92,7 @@ export function oddsURL(league) {
       .join(","),
   );
   url.searchParams.set("period", "all");
+  url.searchParams.set("includeBookIds", "true");
   url.searchParams.set("max_age", "600");
   return url;
 }

@@ -1,3 +1,4 @@
+import {transfer} from "./handoff.mjs";
 import { DurableObject } from "cloudflare:workers";
 import { cacheRow, refresh, route, select } from "./service.mjs";
 
@@ -61,7 +62,12 @@ export class Board extends DurableObject {
             ]),
           ),
         });
-        this.write(k, game);
+        try { this.write(k, game); }
+        catch (error) {
+          if(error.message!=="row size") throw error;
+          for(const rows of Object.values(players)) for(const row of rows) row.splice(8);
+          this.write(k,game);
+        }
         index.push(Object.keys(game.players));
       }
       for (let i = index.length; i < (old?.index.length || 0); i++)
@@ -69,7 +75,8 @@ export class Board extends DurableObject {
       this.write(league, { at, index, summaries });
     });
   }
-  lookup(league, id) {
+  transfer(rows) { return transfer(this,rows,this.env["Propline-api"]); }
+  lookup(league, id, internal=false) {
     const info = this.read(league);
     const last = this.read("refresh-" + league);
     if (!info) return { ...select(null), last };
@@ -78,7 +85,7 @@ export class Board extends DurableObject {
     const games = info.index.flatMap((ids, i) =>
       !id || ids.includes(id) ? [this.read(league + i)] : [],
     );
-    return { ...select({ at: info.at, games }, id), last };
+    return { ...select({ at: info.at, games }, id, Date.now(), internal), last };
   }
   async tick() {
     await refresh(this, this.env["Propline-api"]);

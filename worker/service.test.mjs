@@ -475,3 +475,68 @@ test("serialized cache row is bounded by UTF-8 bytes, including multibyte names"
   assert.throws(() => cacheRow("a".repeat(1849999)), /row size/);
   assert.throws(() => cacheRow("€".repeat(620000)), /row size/);
 });
+
+import {transfer,validSlip} from "./handoff.mjs";
+test("private exact two-leg transfer, quota and provider failures",async()=>{
+ const e=event([{...outcome,outcome_id:681234}])
+ e.bookmakers[0].markets.push({...e.bookmakers[0].markets[0],key:"player_assists",outcomes:[{...outcome,point:4.5,outcome_id:681235}]})
+ const game=normalize(e,ctx,now),snapshot={at:now,games:[game]}
+ const publicData=select(snapshot,player.id,now)
+ assert.ok(!JSON.stringify(publicData).includes("68123"))
+ assert.equal(publicData.games[0].offers[0].canLink,true)
+ const rows=publicData.games[0].offers.map(q=>["NBA",player.id,"Celtics @ Lakers · 2026-12-17",game.startsAt,q.market,"draftkings","Over",q.line,q.price,"",stamp])
+ assert.equal(rows.length,2)
+ assert.ok(!validSlip([rows[0],rows[0]]))
+ assert.ok(!validSlip([rows[0],rows[1].map(x=>x==="draftkings"?"fanduel":x)]))
+ let usage,calls=0
+ const store={lookup:(l,id)=>select(snapshot,id,now,true),budget:()=>({}),read:()=>usage,write:(k,v)=>usage=v}
+ const link="https://sportsbook.draftkings.com/example"
+ const result={book:"draftkings",bet_link:link,legs:e.bookmakers[0].markets.map(m=>{
+ const o=m.outcomes[0]
+ return {outcome_id:String(o.outcome_id),event_id:e.id,market_key:m.key,name:o.name,description:o.description,point:o.point}
+ })}
+ const submit=(patch={},clock=()=>now)=>transfer(store,rows,"private",async(url,opts)=>{
+ calls++
+ assert.equal(url.searchParams.get("outcome_ids"),"681234,681235")
+ assert.equal(opts.headers["X-API-Key"],"private")
+ assert.equal(opts.redirect,"manual")
+ return Response.json({...result,...patch},{headers:{"X-Daily-Limit":"1000","X-Daily-Remaining":"800"}})
+ },clock)
+ assert.equal(await submit(),link)
+ assert.equal(await submit(),null)
+ assert.equal(calls,1)
+ usage={...usage,next:0,count:144}
+ assert.equal(await submit(),null)
+ for(const patch of [...["point","market_key","event_id","period","description","name"].map(k=>({legs:[{...result.legs[0],[k]:k==="point"?25.5:"changed"},result.legs[1]]})),{legs:result.legs.slice(1)},{legs:result.legs.slice().reverse()},{book:"fanduel"},{bet_link:link.replace(".com/",".com.invalid/")}]){
+ usage=null;assert.equal(await submit(patch),null)
+ }
+ usage=null
+ let time=now
+ assert.equal(await submit({},()=>{const t=time;time+=300001;return t}),null)
+ usage=null
+ const count=calls
+ rows[0][7]++
+ assert.equal(await submit(),null)
+ assert.equal(calls,count)
+})
+
+test("transfer POST enforces origin, length, schema, rate limit and private routing",async()=>{
+ const rows=[["NBA","1629029","Celtics @ Lakers · 2026-12-17",stamp,"points","fanduel","Over",24.5,-112,"",stamp]]
+ const post=(body=JSON.stringify(rows),headers={})=>route(new Request("https://example.test/v1/slip",{
+ method:"POST",body,headers:{Origin:origin,"CF-Connecting-IP":"192.0.2.1","Content-Length":String(body.length),...headers}
+ }),env)
+ let allowed=true,calls=0
+ const env={LIMITER:{limit:()=>({success:allowed})},BOARD:{idFromName:n=>n,get:()=>({transfer:async data=>{
+ calls++
+ assert.deepEqual(data,rows)
+ return null
+ }})}}
+ assert.equal((await post(undefined,{Origin:"https://other.test"})).status,403)
+ assert.equal((await post(undefined,{"Content-Length":"9000"})).status,400)
+ assert.equal((await post('["private_id"]')).status,400)
+ allowed=false
+ assert.equal((await post()).status,429)
+ allowed=true
+ assert.equal((await post()).status,409)
+ assert.equal(calls,1)
+})

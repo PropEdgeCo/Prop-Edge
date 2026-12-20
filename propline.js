@@ -89,7 +89,7 @@ const propLine = (() => {
     const g = board(game.league).find((g) => matchGame(g, game));
     return g?.players.filter((p) => !unavailableOffer(p, g)) || [];
   }
-  async function sync(primary, browsing = false) {
+  async function sync(primary, browsing = false, shared = []) {
     if (!enabled) return primary;
     const serial = ++generation;
     const wanted = new Set(asked);
@@ -97,6 +97,7 @@ const propLine = (() => {
       const id = leg.playerId?.replace?.(/^([A-Z]{3})-/, "$1/");
       if (/^(NBA\/\d{1,10}|NFL\/\d{2}-\d{7})$/.test(id)) wanted.add(id);
     }
+    for (const path of shared) wanted.add(path);
     const reports = new Map(),
       stamps = new Map();
     const next = new Map(),
@@ -244,6 +245,7 @@ const propLine = (() => {
                 updatedAt: q.updatedAt,
                 expiresAt: new Date(time + 600000).toISOString(),
                 destination: null,
+                canLink: raw.canLink === true,
               });
             }
             game.players.push(who);

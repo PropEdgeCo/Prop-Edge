@@ -346,3 +346,7 @@ Automated checks on local candidate in desktop Chromium at 390px using axe-core 
 - [x] Added a public dashboard, player and matchup shortcuts, quote-specific historical breakdowns, saved selection access and L15 and season counts. Role filters, slip changes and the sportsbook pipeline remain separate.
 - [x] Checked aggregate calibration, missing values, pushes, exact alternate thresholds, keyboard and mobile dialog navigation. Automated axe scans covered the dashboard and both leagues' builder and selection views at 320, 390, 430, 820 and 1440 CSS pixels. See EHR.md for reproduction.
 - [ ] Physical phone, assistive technology and post-approval production checks. Revisit publication only after prospective settlement and validation at licensed sportsbook thresholds.
+
+### v48 sportsbook review
+- [x] Reproduce missing destinations, check official transfer contract, test private ID matching and isolated research sharing.
+- [ ] After approval check live Worker refresh and quota, Pages cache migration and physical sportsbook app behavior. See worker/README.md.

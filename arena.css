@@ -3491,3 +3491,9 @@ body:has(#ehrDialog[open]) { overflow: hidden; }
 #ehrDialog summary { min-height: 44px; padding: 10px 0; cursor: pointer; color: var(--lime); }
 .ehrBookActions { display: grid; }
 .ehrBookActions .ehrPick { min-height: 34px; }
+.sharedDialog { width:min(94vw,500px); margin:auto; max-height:85dvh; padding:0; color:#f3f3f6; background:#101116; border:1px solid #625536; border-radius:18px; overscroll-behavior:contain; }
+.sharedDialog::backdrop {background:rgb(0 0 0 / .8)}
+.sharedDialog section {border-top:1px solid #393939; margin-top:12px;padding-top:12px}
+.sharedDialog .btn {display:block; margin-top:12px;text-align:center}
+.sharedDialog .jump {min-height:44px}
+.sharedDialog :focus-visible {outline:2px solid #ffd36d}
