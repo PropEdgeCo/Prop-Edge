@@ -106,7 +106,7 @@ export async function transfer(
   url.searchParams.set("outcome_ids", ids.map((r) => r[0]).join(","));
   const response = await provider(url, {
     headers: { "X-API-Key": key },
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(5000),
   });
   const left = Number(response.headers.get("X-Daily-Remaining"));
