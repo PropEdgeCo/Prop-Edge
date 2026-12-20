@@ -3497,3 +3497,33 @@ body:has(#ehrDialog[open]) { overflow: hidden; }
 .sharedDialog .btn {display:block; margin-top:12px;text-align:center}
 .sharedDialog .jump {min-height:44px}
 .sharedDialog :focus-visible {outline:2px solid #ffd36d}
+
+/* NFL daily scorer research */
+body:not([data-league="NFL"]) #tdDaily {display:none}
+#tdDaily {background:#101116;border:1px solid #796138;border-radius:14px;margin:10px 0;color:#fafafa}
+#tdDaily>summary,#tdDaily li summary {display:flex;align-items:center;gap:10px;padding:13px;cursor:pointer;min-height:48px;list-style:none}
+#tdDaily summary::-webkit-details-marker {display:none}
+#tdDaily>summary {background:linear-gradient(115deg,#292114,#111217 85%);border-radius:14px;font-weight:850}
+#tdDaily>summary small,#tdDaily b,#tdDaily .tdHits {color:var(--lime);font-variant-numeric:tabular-nums}
+#tdDaily>summary small {margin-left:auto;white-space:nowrap}
+#tdDaily>summary::after,#tdDaily li summary::after {content:"+";color:var(--lime)}
+#tdDaily[open]>summary::after,#tdDaily li details[open]>summary::after {content:"−"}
+#tdBody {padding:12px;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+#tdDaily ol {padding:0;margin:8px 0 0;list-style:none}
+#tdDaily li {border-top:1px solid #373940}
+#tdDaily li summary {padding:12px 0}
+#tdDaily li small {display:block;font-size:12px;color:#c5c6ce}
+#tdDaily li small.accent {color:var(--lime)}
+#tdDaily b {min-width:1.5em;text-align:center}
+#tdDaily .tdHits {margin-left:auto;text-align:right;white-space:nowrap;font-size:17px;font-weight:800}
+#tdDaily p {margin:7px 0}
+#tdDaily .tdEvidence {padding:0 4px 12px}
+#tdDaily .btn {white-space:normal;max-width:100%;min-height:44px}
+#tdDaily :focus-visible {outline:2px solid #ffda88;outline-offset:1px}
+#tdDaily dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 5px}
+#tdDaily dl div {background:#1a1c22;border-radius:9px;padding:9px}
+#tdDaily dt {font-size:12px;font-weight:700}
+#tdDaily dd {font-weight:850;font-size:17px;color:var(--lime);margin:2px 0}
+#tdDaily .tdEvidence {font-size:13px}
+#tdDaily .tdEvidence .btn {width:100%}
+#tdDaily dd small {font-weight:500}
