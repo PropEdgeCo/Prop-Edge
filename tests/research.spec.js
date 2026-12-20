@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 test.use({ serviceWorkers: "block" });
-const { backtest, summarize } = require("../research");
+const { backtest } = require("../scripts/legacy-control");
+const { summarize } = require("../research");
 test("rolling predictions use only older observations", () => {
   const v = Array.from({ length: 15 }, (_, i) => i);
   expect(backtest(v)).toEqual({ count: 10, mae: 3, benchmark: 1, estimate: 2 });

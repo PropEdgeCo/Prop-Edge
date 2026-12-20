@@ -1,6 +1,6 @@
 // One frozen next-record prediction per player and market. Never backfill from a later snapshot.
 const fs = require("node:fs");
-const { backtest } = require("../research");
+const { backtest } = require("./legacy-control");
 const { eachMarket } = require("./validate");
 function advance(entry, records, issuedDay, start) {
   const [latest] = records;

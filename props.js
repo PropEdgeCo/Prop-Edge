@@ -397,7 +397,7 @@ function renderMarkets(profile, root) {
       row.setAttribute("aria-expanded", "false");
       const estimate = profile.league === "NFL" && designation(d.id,d.lastTeam,d.propEvent || d.selectedGame)?.status === "Out"
         ? {reason:"Reported out · projection unavailable."}
-        : lineModel.project(prior,key,seasonStart,offers[0]?.format);
+        : lineModel.project(prior,key,seasonStart,offers[0]?.format,lineModel.context(d,profile.league));
       function paint(quote) {
         const name = node("span", option.textContent);
         if (quote)
@@ -441,7 +441,7 @@ function renderMarkets(profile, root) {
             row.append(cell);
           }
         }
-        if(Number.isFinite(estimate.estimate)) name.append(node("small", "Projected "+lineModel.fmt(estimate.estimate),"accent"));
+        if(Number.isFinite(estimate.estimate)) name.append(node("small", "EHR "+lineModel.fmt(estimate.estimate),"accent"));
         if (!quote) name.append(node("small", "Avg · no line"));
         else if (
           [5, 10, 15].some(
@@ -684,10 +684,9 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
     );
     const eligible = games.filter((g) => Number.isFinite(g.stats[key]));
     metrics.replaceChildren();
-    if (!picked.length) {
-      const out = selectedProfile.league === "NFL" && designation(d.id,d.lastTeam,d.propEvent || d.selectedGame)?.status === "Out";
-      metrics.append(lineModel.card(out ? {reason:"Reported out · projection unavailable."} : lineModel.project(lineModel.history(logs),key,cutoff)));
-    }
+    const projected=lineModel.project(lineModel.history(logs),key,cutoff,ref?.format,lineModel.context(d,selectedProfile.league));
+    if (!picked.length || Number.isFinite(projected.estimate)) metrics.append(lineModel.card(projected,ref));
+    if(Number.isFinite(projected.estimate))metrics.append(lineModel.distribution(projected));
     for (const q of picked) {
       if (quoteEvent(q) && q.player && q.playerName) {
         const link = ehr.selection(bookedLeg(q));

@@ -425,6 +425,7 @@ async function loadLabPlayer(league, id, market, quote) {
   box.replaceChildren(...(menu ? [menu] : []), report);
   if (!quote && propLine.want(league, id)) loadBooks(true, true);
   try {
+    await lineModel.load(league);
     const nba = league === "NBA";
     const index = await localJSON(nba ? "nba/index" : "nfl/profiles/index");
     const player = index.players.find((p) => p.id === id);
@@ -463,9 +464,7 @@ async function loadLabPlayer(league, id, market, quote) {
       const key = select.value;
       const series = games.map((g) => g.stats[key]);
       const values = series.slice(0, 10).filter(Number.isFinite);
-      const model =
-        games[0].date >= index.season + "-08-01" ? backtest(series) : null;
-      const forecast = model && model.mae < model.benchmark;
+      const model=lineModel.project(lineModel.history(games),key,index.season+"-08-01",quote?.format,{playerId:league+"-"+id,matchup:quote && quoteEvent(quote)?eventLabel(quoteEvent(quote)):undefined});
       summary.replaceChildren(
         node(
           "p",
@@ -481,14 +480,7 @@ async function loadLabPlayer(league, id, market, quote) {
         ),
         node(
           "small",
-          forecast
-            ? "Experimental 5-game projection · " +
-                model.estimate.toFixed(2) +
-                " · " +
-                model.count +
-                " walk-forward tests · MAE " +
-                model.mae.toFixed(2)
-            : "Projection withheld · insufficient history or no improvement over last game",
+          Number.isFinite(model.estimate)?"EHR · "+lineModel.fmt(model.estimate)+" · "+eventLabel(model):"Projection withheld · "+model.reason,
         ),
       );
       labSelection = { league, id, key, quote: key === market ? quote : null };

@@ -87,7 +87,7 @@ const ehr = (() => {
         "Can I see a predicted hit rate?",
         node(
           "small",
-          "EHR — Unavailable for win percentages. Our projected stat is a five-game estimate. We haven’t validated hit probabilities at sportsbook lines.",
+          "EHR — Unavailable for win percentages. EHR estimates a stat before comparing the line. We haven’t validated hit probabilities at sportsbook lines.",
         ),
       ),
       shortcut(league, "How projections are tested →", p.market),
@@ -265,9 +265,80 @@ const ehr = (() => {
         },
         "btn",
       ),
-      node("h3", "Past model results"),
-      state,
+      node("h3", "EHR · Pregame model tests"),
+      disclosure("Archived v1 · research thresholds", state),
     );
+    const latest = node("div", "Loading projections…");
+    content.insertBefore(latest, state.parentElement);
+    lineModel.load(league).then((data) => {
+      if (token !== serial) return;
+      if (!data) {
+        latest.textContent = "Projection results unavailable.";
+        return;
+      }
+      const menu = node("select", null, "search"),
+        result = node("div");
+      menu.setAttribute("aria-label", "Projection market");
+      for (const k of Object.keys(data.markets))
+        menu.add(new Option(marketLabel(k), k));
+      if (key && !data.markets[key])
+        latest.before(
+          node(
+            "small",
+            marketLabel(key) +
+              " has no validated forecast. Explore another market below.",
+          ),
+        );
+      menu.value = data.markets[key]
+        ? key
+        : league === "NBA"
+          ? "points"
+          : "attempts";
+      menu.onchange = () => {
+        const m = data.markets[menu.value];
+        const frozen = data.rows.filter(
+          (r) => r.market === menu.value && r.version === lineModel.version,
+        );
+        const graded = frozen.filter((r) => Number.isFinite(r.error));
+        result.replaceChildren(
+          node(
+            "strong",
+            m.released ? "Experimental projection" : "Projection withheld",
+          ),
+          node(
+            "p",
+            m.n
+              ? "Average miss " +
+                  m.mae.toFixed(3) +
+                  " vs " +
+                  m.season.toFixed(3) +
+                  " using season averages · " +
+                  m.n +
+                  " later player games through " +
+                  m.through +
+                  "."
+              : "Too little history for an independent test.",
+          ),
+          node(
+            "small",
+            "We compare against the last game, last five and season. Small differences may be due to chance.",
+          ),
+          node(
+            "p",
+            frozen.length +
+              " frozen before play · " +
+              graded.length +
+              " resolved" +
+              (graded.length
+                ? " · average miss " +
+                  average(graded.map((r) => r.error)).toFixed(2)
+                : ""),
+          ),
+        );
+      };
+      menu.onchange();
+      latest.replaceChildren(menu, result);
+    });
     const picks = legs.filter(
       (p) => p.playerId?.startsWith(league + "-") && p.market && p.book,
     );
@@ -299,7 +370,7 @@ const ehr = (() => {
       const prefix = league.toLowerCase() + "/";
       const exact = prefix + key;
       if (key && !data[exact])
-        content.insertBefore(
+        state.parentElement.insertBefore(
           node(
             "small",
             "No experiment for " +

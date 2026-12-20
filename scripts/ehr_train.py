@@ -1,8 +1,7 @@
 """Offline fit. Store only inert parameters and aggregate validation results."""
 
 from collections import Counter
-import argparse, json, hashlib
-from pathlib import Path
+import argparse, json
 from ehr import metrics, paired_interval
 from ehr_features import GROUPS, LABELS, VERSION, dataset, cases, numeric
 from ehr_data import DATA

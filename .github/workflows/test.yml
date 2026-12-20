@@ -13,6 +13,7 @@ jobs:
       - run: python3 scripts/test-injuries.py
       - run: python3 scripts/test-publication.py
       - run: python3 scripts/test_touchdowns.py
+      - run: python3 scripts/test_ehr_v2.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

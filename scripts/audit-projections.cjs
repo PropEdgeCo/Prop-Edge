@@ -1,70 +1,81 @@
+// Audit every released forecast against the actual browser lookup at issue time.
 const fs = require("node:fs"),
-  vm = require("node:vm");
-const read = (p) => JSON.parse(fs.readFileSync("data/" + p + ".json", "utf8"));
-const src = (p) => fs.readFileSync(p + ".js", "utf8");
-const d = src("directory");
-const { project, combo, nba } = vm.runInNewContext(
-  src("research").split("let supplement;")[0] +
-    d.slice(
-      d.indexOf("function nbaGameLogs"),
-      d.indexOf("// Share only concurrent directory"),
-    ) +
-    src("line-model") +
-    ";({project:lineModel.project,combo:nflCombinations,nba:nbaGameLogs})",
+  vm = require("node:vm"),
+  assert = require("node:assert/strict");
+const read = (k) => JSON.parse(fs.readFileSync("data/" + k + ".json", "utf8"));
+let now;
+const context = {
+  Date: class extends Date {
+    static now() {
+      return now;
+    }
+  },
+  localJSON: async (k) => read(k),
+  designation: () => undefined,
+  eventLabel: (r) => r.away + " @ " + r.home + " · " + r.date,
+  average: (v) => v.reduce((a, b) => a + b, 0) / v.length,
+};
+const model = vm.runInNewContext(
+  fs.readFileSync("line-model.js", "utf8") + ";lineModel",
+  context,
 );
 (async () => {
-  const { markets, binary } = await import(
-    process.cwd() + "/worker/catalog.mjs"
-  );
   for (const league of ["NBA", "NFL"]) {
-    const nfl = league === "NFL",
-      idx = read(nfl ? "nfl/profiles/index" : "nba/index"),
-      ctx = nfl ? read("nfl/context") : idx;
-    const counts = {
-        players: 0,
-        withProjection: 0,
-        playerMarkets: 0,
-        projected: 0,
-      },
-      reasons = {};
-    for (const p of idx.players) {
-      const id = p.id;
-      const rows = nfl
-        ? [
-            ...read("nfl/profiles/" + id).games.filter(
-              (g) => g.season_type === "REG",
-            ),
-            ...(ctx.history[id] || []).map(([date, t, o, v, ...vals]) => ({
-              date,
-              stats: Object.fromEntries(
-                ctx.markets.map((k, i) => [k, vals[i]]),
-              ),
-            })),
-          ]
-        : nba(idx, read("nba/" + id));
-      rows.sort((a, b) => b.date.localeCompare(a.date));
-      if (nfl) rows.forEach((g) => combo(g.stats));
-      let seen = false;
-      for (const key of new Set(Object.values(markets[league]))) {
-        if (binary.has(key)) continue;
-        counts.playerMarkets++;
-        const result = project(rows, key, ctx.fixtures[0][0]);
-        if (result.reason) {
-          reasons[result.reason] = (reasons[result.reason] || 0) + 1;
-          continue;
-        }
-        if (
-          !Number.isFinite(result.estimate) ||
-          result.count < 10 ||
-          result.mae >= result.benchmark
-        )
-          throw Error("unsupported estimate");
-        counts.projected++;
-        seen = true;
+    const snapshot = read("ehr-v2/" + league.toLowerCase());
+    const idx = read(league === "NBA" ? "nba/index" : "nfl/context");
+    const seen = new Set();
+    let checked = 0,
+      prior = 0;
+    for (const r of snapshot.rows) {
+      now = Date.parse(r.issued);
+      await model.load(league);
+      const identity = [league, r.id, r.market, r.date, r.away, r.home].join(
+        "/",
+      );
+      assert.ok(!seen.has(identity));
+      seen.add(identity);
+      if ("actual" in r || r.version !== model.version) {
+        prior++;
+        continue;
       }
-      counts.players++;
-      if (seen) counts.withProjection++;
+      const rows =
+        league === "NBA" ? read("nba/" + r.id) : idx.history[r.id] || [];
+      const games = rows.map(([date, team, , , ...v]) => ({
+        date,
+        team,
+        stats: Object.fromEntries(
+          (idx.keys || idx.markets).map((k, i) => [k, v[i]]),
+        ),
+      }));
+      if (league === "NFL")
+        games.push(
+          ...read("nfl/profiles/" + r.id).games.filter(
+            (g) => g.season_type === "REG",
+          ),
+        );
+      const logs = games
+        .filter((g) => g.date <= r.through)
+        .sort((a, b) => b.date.localeCompare(a.date));
+      const ref = {
+        playerId: league + "-" + r.id,
+        matchup: context.eventLabel(r),
+      };
+      const project = () => model.project(logs, r.market, r.through, null, ref);
+      const valid = project();
+      assert.equal(valid.estimate, r.estimate, identity + " " + valid.reason);
+      ref.matchup += " changed";
+      assert.equal(project().estimate, undefined);
+      checked++;
     }
-    console.log(league, counts, reasons);
+    console.log(
+      league,
+      checked,
+      "matched at issue time,",
+      prior,
+      "graded or archived",
+    );
   }
-})();
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});
