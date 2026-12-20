@@ -225,10 +225,13 @@ export function normalize(e, ctx, now) {
         const map = byPlayer.get(id);
         const key = [market, b.key, side, line, format].join("/");
         const previous = map.get(key);
+        const linkId = ["fanduel","draftkings","fanatics"].includes(b.key) &&
+          Number.isSafeInteger(o.outcome_id) && o.outcome_id>0 ? String(o.outcome_id) : null;
         if (!previous || previous[5] < t)
-          map.set(key, [market, b.key, side, line, o.price, t, alt, format]);
+          map.set(key, [market, b.key, side, line, o.price, t, alt, format, ...(linkId ? [linkId] : [])]);
         else if (previous[5] === t && previous[4] !== o.price)
           previous[4] = null;
+        else if (previous[5] === t && previous[8] !== linkId) previous.splice(8);
       }
     }
   }

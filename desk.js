@@ -618,6 +618,7 @@ function resetHandoff() {
   $("fdText").hidden = true;
   $("fdText").value = "";
   $("copyStatus").textContent = "";
+  researchShare.update();
   const ready = currentHandoff();
   if (ready) {
     const expiry = Math.min(...legs.map((p) => Date.parse(p.expiresAt)));
@@ -632,9 +633,11 @@ function resetHandoff() {
     ? "Copy FanDuel link"
     : "Copy picks as text";
   $("parlayHint").textContent = ready
-    ? "FanDuel · Check every pick before placing a bet."
-    : legs.length < 2
-      ? "Choose two or more FanDuel picks."
+    ? "Experimental FanDuel link · App transfer unverified. Check every pick before placing a bet."
+    : !$("transferBook").hidden
+      ? "Check every pick at the book. App transfer unverified."
+      : legs.length < 2
+      ? "Use an available single link or share your research."
       : handoffHint();
 }
 $("makeParlay").onclick = () => prepareHandoff();

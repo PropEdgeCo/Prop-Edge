@@ -78,7 +78,7 @@ function movementLabel(q) {
     })
   );
 }
-async function loadBooks(force = false, browsing = false) {
+async function loadBooks(force = false, browsing = false, shared = []) {
   if (force || !pendingBooks || Date.now() >= nextFetch) {
     nextFetch = Date.now() + 60000;
     const baseline = readRevision().catch(() => null);
@@ -93,7 +93,7 @@ async function loadBooks(force = false, browsing = false) {
     )
       .then(async (results) => {
         const primary = results.flatMap(result => bookEvents(result));
-        const [first, ...additional] = await propLine.sync(primary, browsing).catch(() => primary);
+        const [first, ...additional] = await propLine.sync(primary, browsing, shared).catch(() => primary);
         if (
           !first ||
           new Set([first, ...additional].map((e) => e.id)).size !==
@@ -827,9 +827,12 @@ function legStatus(p) {
 // Resolve the exact live record on every render and again at activation.
 function pickDestination(p) {
   if (p.bookId !== "fanduel" || legStatus(p)) return null;
-  return liveBooks().find((q) => samePick(p, q))?.destination;
+  const exact = liveBooks().filter((q) => samePick(p,q));
+  if(exact.length === 1 && p.matchup === eventLabel(quoteEvent(exact[0])) && Date.parse(exact[0].updatedAt)<=Date.now()) return exact[0].destination;
+  return null;
 }
 function reviewActions(info, p, index) {
+  researchShare.individual(info,p);
   const destination = pickDestination(p);
   if (destination) {
     const link = node(

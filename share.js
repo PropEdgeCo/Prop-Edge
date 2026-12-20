@@ -1,0 +1,344 @@
+// Sender text is untrusted. Shared records never become actionable picks.
+const researchShare = (() => {
+  const byId = (id) => document.getElementById(id);
+  const fields = [
+    "playerId",
+    "name",
+    "matchup",
+    "market",
+    "side",
+    "line",
+    "format",
+    "bookId",
+    "book",
+    "price",
+  ];
+  const hosts = new Map([
+    ["fanduel", "sportsbook.fanduel.com"],
+    ["draftkings", "sportsbook.draftkings.com"],
+    ["fanatics", "sportsbook.fanatics.com"],
+  ]);
+  function unpack(rows) {
+    if (!Array.isArray(rows) || !rows.length || rows.length > 16) throw Error();
+    return rows.map((row) => {
+      if (
+        !Array.isArray(row) ||
+        row.length !== fields.length ||
+        !row.every((v, i) =>
+          i === 5 || i === 9
+            ? Number.isFinite(v)
+            : typeof v === "string" && v.length <= 128 && !/[\p{C}<>]/u.test(v),
+        )
+      )
+        throw Error();
+      const p = Object.fromEntries(fields.map((k, i) => [k, row[i]]));
+      if (
+        !/^(NBA-\d{1,10}|NFL-\d{2}-\d{7})$/.test(p.playerId) ||
+        !p.name ||
+        !p.matchup ||
+        !p.book ||
+        !/^\w+$/.test(p.bookId) ||
+        !/^\w+$/.test(p.market) ||
+        !["Over", "Under"].includes(p.side) ||
+        !["", "binary", "milestone"].includes(p.format) ||
+        !Number.isSafeInteger(p.price) ||
+        Math.abs(p.price) < 100 ||
+        Math.abs(p.line) > 100000 ||
+        (p.format === "binary" && p.line !== 0.5) ||
+        (p.format === "milestone" &&
+          !(p.line > 0 && Number.isInteger(p.line + 0.5)))
+      )
+        throw Error();
+      return p;
+    });
+  }
+  function url() {
+    const rows = legs.map((p) => fields.map((k) => p[k] ?? ""));
+    unpack(rows);
+    const code = btoa(
+      String.fromCharCode(...new TextEncoder().encode(JSON.stringify(rows))),
+    )
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/=+$/, "");
+    if (code.length > 7000) throw Error();
+    return location.origin + location.pathname + "#research1=" + code;
+  }
+  const status = (text) => (byId("copyStatus").textContent = text);
+  async function share(native) {
+    let link;
+    try {
+      link = url();
+    } catch {
+      return status(
+        "Research links require 1–16 complete sportsbook picks. Copy picks as text instead.",
+      );
+    }
+    if (native && navigator.share) {
+      try {
+        await navigator.share({ title: "PropEdge research slip", url: link });
+        return;
+      } catch (e) {
+        if (e.name === "AbortError") return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(link);
+      status("Research link copied · anyone with it can see these picks.");
+    } catch {
+      const input = byId("copyText");
+      input.value = link;
+      input.hidden = false;
+      input.select();
+      status("Copy the selected research link.");
+    }
+  }
+  function dialog(label) {
+    const modal = node("dialog", null, "sharedDialog"),
+      header = node("div", null, "ehrHead"),
+      body = node("div", null, "ehrContent");
+    modal.setAttribute("aria-label", label);
+    header.append(
+      node("strong", label),
+      action("Close", () => modal.close(), "jump"),
+    );
+    modal.append(header, body);
+    document.body.append(modal);
+    modal.onclose = () => modal.remove();
+    modal.onkeydown = (e) => e.stopPropagation();
+    modal.showModal();
+    return { modal, body };
+  }
+  function preview() {
+    if (!location.hash.startsWith("#research1=")) return;
+    const { modal, body } = dialog("Shared research");
+    let picks;
+    try {
+      const code = location.hash.slice(11);
+      if (!/^[\w-]{1,7000}$/.test(code)) throw Error();
+      picks = unpack(
+        JSON.parse(
+          new TextDecoder("utf-8", { fatal: true }).decode(
+            Uint8Array.from(
+              atob(code.replaceAll("-", "+").replaceAll("_", "/")),
+              (c) => c.charCodeAt(0),
+            ),
+          ),
+        ),
+      );
+    } catch {
+      body.textContent = "Invalid or incomplete research link.";
+      return;
+    }
+    body.append(
+      node("p", "Sender’s picks · unverified. Your slip is unchanged."),
+    );
+    const list = node("div");
+    list.setAttribute("aria-live", "polite");
+    let timer;
+    function draw() {
+      clearTimeout(timer);
+      list.replaceChildren();
+      const quotes = liveBooks();
+      let until = Infinity;
+      for (const p of picks) {
+        const matches = quotes.filter(
+          (q) =>
+            p.playerId === (q.league || "NFL") + "-" + q.player &&
+            p.market === q.market &&
+            p.bookId === q.bookId &&
+            p.book === q.book &&
+            p.side === q.side &&
+            p.line === q.line &&
+            p.format === (q.format || "") &&
+            p.matchup === eventLabel(quoteEvent(q)) &&
+            p.name === bookedLeg(q).name &&
+            Date.parse(q.updatedAt) <= Date.now(),
+        );
+        const q =
+          matches.length === 1 && !matches[0].requiresSelection
+            ? matches[0]
+            : null;
+        if (q)
+          until = Math.min(
+            until,
+            Date.parse(q.expiresAt),
+            Date.parse(quoteEvent(q).startsAt),
+          );
+        const item = node("section");
+        item.append(
+          node("strong", p.name + " · " + pickLabel(p)),
+          node("div", p.matchup + " · " + p.book),
+          node("div", "Original " + priceText(p.price)),
+          node(
+            "div",
+            q
+              ? "Latest " +
+                  priceText(q.price) +
+                  (q.price !== p.price ? " · Price changed" : "") +
+                  " · " +
+                  new Date(q.updatedAt).toLocaleTimeString()
+              : "Exact offer unavailable or unchecked",
+            "accent",
+          ),
+        );
+        list.append(item);
+      }
+      if (Number.isFinite(until))
+        timer = setTimeout(draw, Math.max(1, until - Date.now() + 1));
+    }
+    const refresh = action(
+      "Check current lines",
+      async () => {
+        refresh.disabled = true;
+        try {
+          await loadBooks();
+          const paths = [];
+          for (const p of picks) {
+            const league = p.playerId.slice(0, 3),
+              id = p.playerId.slice(4);
+            if (
+              propLine
+                .board(league)
+                .some(
+                  (g) =>
+                    eventLabel(g) === p.matchup &&
+                    g.players.some((x) => x.player === id),
+                )
+            )
+              paths.push(league + "/" + id);
+          }
+          if (paths.length) await loadBooks(true, false, paths);
+        } finally {
+          refresh.disabled = false;
+          if (modal.open) draw();
+        }
+      },
+      "btn secondary",
+    );
+    body.append(refresh, list);
+    draw();
+    modal.addEventListener("close", () => clearTimeout(timer));
+  }
+  function requestRows(picks) {
+    if (!picks.length || picks.length > 12 || !hosts.has(picks[0].bookId))
+      return;
+    const rows = [];
+    for (const p of picks) {
+      if (p.bookId !== picks[0].bookId || p.selectionKey || legStatus(p))
+        return;
+      const matches = liveBooks().filter((q) => samePick(p, q));
+      const q = matches[0];
+      if (
+        matches.length !== 1 ||
+        !q.canLink ||
+        q.source !== "PropLine" ||
+        q.requiresSelection ||
+        p.matchup !== eventLabel(quoteEvent(q)) ||
+        Date.now() - Date.parse(q.updatedAt) >= 300000
+      )
+        return;
+      rows.push([
+        q.league,
+        q.player,
+        p.matchup,
+        quoteEvent(q).startsAt,
+        q.market,
+        q.bookId,
+        q.side,
+        q.line,
+        q.price,
+        q.format || "",
+        q.updatedAt,
+      ]);
+    }
+    return rows;
+  }
+  async function transfer(picks) {
+    const { modal, body } = dialog("Sportsbook transfer");
+    body.setAttribute("role", "status");
+    body.textContent = "Checking exact picks…";
+    const rows = requestRows(picks);
+    const valid = () =>
+      rows &&
+      picks.every((p) => legs.includes(p)) &&
+      JSON.stringify(requestRows(picks)) === JSON.stringify(rows);
+    try {
+      if (!valid()) throw Error();
+      const response = await fetch(propLineHost + "/v1/slip", {
+        method: "POST",
+        body: JSON.stringify(rows),
+        credentials: "omit",
+        redirect: "error",
+        signal: AbortSignal.timeout(7500),
+      });
+      if (!response.ok) throw Error();
+      const { link } = await response.json();
+      if (!modal.open) return;
+      const dest = new URL(link);
+      if (
+        !valid() ||
+        dest.origin !== "https://" + hosts.get(rows[0][5]) ||
+        dest.username ||
+        dest.password ||
+        dest.hash
+      )
+        throw Error();
+      body.textContent =
+        "Provider link · app transfer unverified. Check all " +
+        rows.length +
+        " picks and prices at the book.";
+      const a = node("a", "Open " + picks[0].book + " ↗", "btn");
+      a.href = link;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      const expire = () =>
+        (body.textContent =
+          "Link expired or picks changed. Review your selections.");
+      const timer = setTimeout(
+        expire,
+        Math.max(
+          1,
+          Math.min(
+            ...rows.map((r) =>
+              Math.min(Date.parse(r[3]), Date.parse(r[10]) + 300000),
+            ),
+          ) - Date.now(),
+        ),
+      );
+      modal.addEventListener("close", () => clearTimeout(timer));
+      a.onclick = (e) => {
+        if (!valid()) {
+          e.preventDefault();
+          expire();
+        }
+      };
+      body.append(a);
+    } catch {
+      body.textContent =
+        "Transfer unavailable. Review each pick or copy your research link.";
+    }
+  }
+  function individual(info, p) {
+    if (legs.length > 1 && requestRows([p]))
+      info.append(
+        action(
+          "Get " + p.book + " link · one pick",
+          () => transfer([p]),
+          "jump",
+        ),
+      );
+  }
+  function update() {
+    const button = byId("transferBook");
+    button.hidden = !requestRows(legs);
+    if (!button.hidden)
+      button.textContent = "Get " + legs[0].book + " link · " + legs.length;
+  }
+  byId("transferBook").onclick = () => transfer([...legs]);
+  byId("shareResearch").onclick = () => share(true);
+  byId("copyResearch").onclick = () => share(false);
+  addEventListener("DOMContentLoaded", preview);
+  addEventListener("hashchange", preview);
+  return { individual, update };
+})();

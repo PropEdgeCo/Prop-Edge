@@ -228,3 +228,50 @@ test("public research shows only held-out aggregates and supports keyboard navig
     await dialog.getByRole("button", { name: "Close" }).click();
   }
 });
+
+test("native share, copy fallback and read-only recipient reject substitutions",async({page,browser})=>{
+ await openLegs(page,"NBA")
+ await page.evaluate(()=>{
+ Object.defineProperty(navigator,"share",{configurable:true,value:async d=>window.sent=d.url})
+ Object.defineProperty(navigator,"clipboard",{value:{writeText:async t=>window.clip=t}})
+ legs[0].secret="private-test"
+ })
+ await page.click("#shareResearch")
+ await page.click("#copyResearch")
+ const link=await page.evaluate(()=>window.sent===window.clip&&window.sent)
+ expect(link).toContain("#research1=")
+ expect(Buffer.from(link.split("=")[1],"base64url").toString()).not.toContain("private-test")
+ await page.evaluate(()=>bookEvent.offers[0].price=-130)
+ await page.goto(link)
+ const d=page.locator(".sharedDialog")
+ await expect(d).toContainText("Latest -130 · Price changed")
+ await expect(d).toContainText("Original -110")
+ await expect(page.locator("#legCount")).toContainText("2")
+ const recipient=await browser.newPage({baseURL:"http://127.0.0.1:8197",serviceWorkers:"block"})
+ await recipient.goto(link)
+ await expect(recipient.locator(".sharedDialog")).toContainText("Luka Doncic")
+ await expect(recipient.locator(".sharedDialog")).toContainText("Exact offer unavailable")
+ expect(await recipient.evaluate(()=>legs.length)).toBe(0)
+ await recipient.keyboard.press("Escape")
+ await recipient.goto("/#research1=broken")
+ await expect(recipient.locator(".sharedDialog")).toContainText("Invalid")
+ await recipient.close()
+})
+test("provider link review prevents changed picks and mixed books",async({page})=>{
+ await openLegs(page,"NFL")
+ await page.route("**/v1/slip",r=>r.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{link:"https://sportsbook.fanduel.com/example"}}))
+ await page.evaluate(()=>{
+ for(const q of bookEvent.offers) Object.assign(q,{canLink:true,source:"PropLine",book:"FanDuel",bookId:"fanduel"})
+ legs=bookEvent.offers.map(bookedLeg);renderLegs()
+ })
+ await page.click("#transferBook")
+ const d=page.locator(".sharedDialog")
+ await expect(d.locator("a")).toHaveAttribute("href","https://sportsbook.fanduel.com/example")
+ await page.evaluate(()=>bookEvent.offers[1].line++)
+ await d.locator("a").click()
+ await expect(d).toContainText("expired")
+ await d.getByText("Close").click()
+ await page.evaluate(()=>{legs[1].bookId="draftkings";renderLegs()})
+ await expect(page.locator("#transferBook")).toBeHidden()
+ await expect(page.locator("#copyResearch")).toBeVisible()
+})

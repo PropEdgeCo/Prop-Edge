@@ -1,3 +1,4 @@
+import {validSlip} from "./handoff.mjs";
 import { collect, indexRoster } from "./provider.mjs";
 import { books } from "./catalog.mjs";
 export const origin = "https://propedgeco.github.io";
@@ -93,7 +94,7 @@ export async function refresh(
     }
   }
 }
-export function select(snapshot, id, now = Date.now()) {
+export function select(snapshot, id, now = Date.now(), internal=false) {
   if (!snapshot) return { status: "unavailable", games: [] };
   const { at, games } = snapshot;
   if (!(at <= now && now - at < 600000)) return { status: "stale", games: [] };
@@ -110,7 +111,8 @@ export function select(snapshot, id, now = Date.now()) {
     } else {
       const offers = players[id]
         ?.filter(valid)
-        .map(([market, bookId, side, line, price, t, alternate, format]) => ({
+        .map(([market, bookId, side, line, price, t, alternate, format, privateId]) => ({
+          ...(privateId ? internal ? {privateId} : {canLink:true} : {}),
           ...(format ? { format } : {}),
           market,
           bookId,
@@ -148,7 +150,8 @@ export async function route(request, env) {
     "Content-Security-Policy": "default-src 'none'",
   };
   const reply = (status, body) => Response.json(body, { headers, status });
-  if (request.method !== "GET") return reply(405, { error: "method" });
+  const handoff = request.method==="POST" && url.pathname==="/v1/slip" && !url.search;
+  if (!handoff && request.method !== "GET") return reply(405, { error: "method" });
   if (url.pathname === "/health" && !url.search)
     return reply(200, { service: "propedge-api-sky-f722", version: 1 });
   const destination = request.headers.get("Sec-Fetch-Dest");
@@ -161,13 +164,21 @@ export async function route(request, env) {
   const m = url.pathname.match(
     /^\/v1\/(NBA|NFL)(?:\/(\d{1,10}|\d{2}-\d{7}))?$/,
   );
-  if (!m || url.search || (m[2] && (m[1] === "NFL") !== m[2].includes("-")))
+  if (!handoff && (!m || url.search || (m[2] && (m[1] === "NFL") !== m[2].includes("-"))))
     return reply(400, { error: "input" });
   try {
     const ip = request.headers.get("CF-Connecting-IP");
     if (!ip || !(await env.LIMITER.limit({ key: ip })).success)
       return reply(429, { error: "limited" });
     const obj = env.BOARD.get(env.BOARD.idFromName("shared-v1"));
+    if (handoff) {
+      const length=Number(request.headers.get("Content-Length"));
+      if (!(length>0 && length<=8192) || !request.headers.get("Content-Type")?.startsWith("text/plain")) return reply(400,{error:"input"});
+      const rows=await request.json().catch(()=>null);
+      if(!validSlip(rows))return reply(400,{error:"input"});
+      const link=await obj.transfer(rows);
+      return link ? reply(200,{link}) : reply(409,{error:"unavailable"});
+    }
     return reply(200, await obj.lookup(m[1], m[2] || null));
   } catch {
     return reply(503, { status: "unavailable", games: [] });
