@@ -499,6 +499,7 @@ test("private exact two-leg transfer, quota and provider failures",async()=>{
  calls++
  assert.equal(url.searchParams.get("outcome_ids"),"681234,681235")
  assert.equal(opts.headers["X-API-Key"],"private")
+ assert.equal(opts.redirect,"manual")
  return Response.json({...result,...patch},{headers:{"X-Daily-Limit":"1000","X-Daily-Remaining":"800"}})
  },clock)
  assert.equal(await submit(),link)
