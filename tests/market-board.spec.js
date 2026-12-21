@@ -1,0 +1,171 @@
+const { test, expect } = require("@playwright/test");
+
+test.use({ serviceWorkers: "block" });
+test.beforeEach(async ({ page, baseURL }) => {
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).origin === new URL(baseURL).origin
+      ? route.continue()
+      : route.abort(),
+  );
+});
+
+async function openBoard(page, league) {
+  await page.goto("/");
+  if (league === "NBA") await page.click("#nbaLoad");
+  await page.click(".slip");
+  return page.evaluate(async (league) => {
+    await loadBooks();
+    const nba = league === "NBA";
+    const now = Date.now();
+    const start = new Date(now + 86400000);
+    const game = {
+      league,
+      id: "fixture",
+      date: start.toLocaleDateString("sv-SE", { timeZone: "America/New_York" }),
+      startsAt: start.toISOString(),
+      away: nba ? "Bulls" : "CHI",
+      home: nba ? "Lakers" : "BUF",
+    };
+    // Pin roles independently of the latest published depth chart.
+    const starter = {
+      last_recorded_team: game.home,
+      confirmed: true,
+      ...(nba
+        ? {
+            id: "1629029",
+            name: "Luka Doncic",
+            position: "guard",
+            started: true,
+            last_date: "2026-12-18",
+          }
+        : {
+            id: "00-0034857",
+            name: "Josh Allen",
+            position: "QB",
+            depth: [["Offense", "QB", 1]],
+          }),
+    };
+    builderRoster.remember(league, { players: [starter] });
+    const main = {
+      league,
+      event: game.id,
+      player: starter.id,
+      playerName: starter.name,
+      team: game.home,
+      book: "Fixture",
+      bookId: "fixture",
+      market: nba ? "points" : "passing_yards",
+      line: nba ? 20.5 : 245.5,
+      price: -110,
+      side: "Over",
+      alternate: false,
+      updatedAt: new Date(now - 120000).toISOString(),
+      expiresAt: new Date(now + 300000).toISOString(),
+    };
+    // Neither feed order nor alphabetical order should put the starter first.
+    game.offers = [
+      { ...main, market: nba ? "rebounds" : "rushing_yards", line: 7.5 },
+      { ...main, player: "unknown", playerName: "Aaron Unknown" },
+      {
+        ...main,
+        player: "expired",
+        playerName: "Expired Player",
+        expiresAt: new Date(now - 60000).toISOString(),
+      },
+      { ...main, alternate: true, line: main.line + 1, price: 125 },
+      main,
+      { ...main, side: "Under", price: -105 },
+    ];
+    bookEvent = game;
+    loadBooks = async () => game;
+    selectMatch(game);
+    return main;
+  }, league);
+}
+
+async function checkWidths(page) {
+  for (const width of [1440, 820, 430, 390, 320]) {
+    await page.setViewportSize({ width, height: 860 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      `page overflow at ${width}px`,
+    ).toBeLessThanOrEqual(0);
+  }
+}
+
+for (const league of ["NBA", "NFL"]) {
+  test(league + " game opens on current lines with starters first", async ({ page }) => {
+    const main = await openBoard(page, league);
+    const board = page.locator(".marketBoard");
+    const rows = board.locator(".boardPlayer[data-player]");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText(main.playerName);
+    await expect(rows.last()).toContainText("Aaron Unknown");
+    await expect(board).not.toContainText("Expired Player");
+    const starter = rows.first();
+    const over = starter.locator('.boardPick[data-side="Over"]:visible');
+    await expect(over).toHaveCount(1);
+    await expect(over).toContainText(String(main.line));
+    await checkWidths(page);
+    await over.click();
+    const expected = {
+      playerId: league + "-" + main.player,
+      event: "fixture",
+      market: league === "NBA" ? "points" : "passing_yards",
+      book: "Fixture",
+      bookId: "fixture",
+      side: "Over",
+      line: main.line,
+      price: -110,
+    };
+    expect(await page.evaluate(() => legs)).toMatchObject([expected]);
+    await starter.locator(".boardAlts summary").click();
+    const alt = starter.locator(".boardAlts .boardPick");
+    await expect(alt).toContainText(String(main.line + 1));
+    await checkWidths(page);
+    await alt.click();
+    expect(await page.evaluate(() => legs)).toMatchObject([
+      { ...expected, line: main.line + 1, price: 125 },
+    ]);
+  });
+}
+
+test("switching markets and opening a profile leave the slip unchanged", async ({ page }) => {
+  await openBoard(page, "NBA");
+  const board = page.locator(".marketBoard");
+  await board.locator('.boardMarkets button[data-stat="rebounds"]').click();
+  const player = board.locator(".boardPlayer[data-player]");
+  await expect(player).toHaveCount(1);
+  await expect(player.locator(".boardPick")).toContainText("7.5");
+  await player.locator(".boardName").press("Enter");
+  await expect(page.locator("#profile.active #profileHero")).toContainText("LUKA DONCIC");
+  expect(await page.evaluate(() => legs)).toEqual([]);
+});
+
+test("market filters, keyboard, accessible names and return from research", async ({ page }) => {
+  await openBoard(page, "NBA");
+  await page.locator(".boardFilters summary").press("Enter");
+  const position=page.locator(".boardFilters").getByLabel("Player position");
+  await position.selectOption("Guard");
+  const player=page.locator(".boardPlayer");
+  await expect(player).toHaveCount(1);
+  await expect(player.locator(".boardName")).toHaveAccessibleName(/Research Luka Doncic/);
+  await player.locator(".boardAlts summary").press("Enter");
+  const alt=player.locator(".boardAlts .boardPick");
+  await alt.press("Enter");
+  await expect(alt).toHaveAttribute("aria-pressed","true");
+  await page.addScriptTag({path:require.resolve("axe-core/axe.min.js")});
+  const issues=await page.evaluate(async()=>{
+    const report=await axe.run("#marketBoard",{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"]}});
+    return report.violations.map(rule=>[rule.id,rule.nodes.map(n=>n.target)]);
+  });
+  expect(issues).toEqual([]);
+  await page.locator("#previewSlip").click();
+  await expect(page.locator("#miniLegs")).toContainText("21.5");
+  await page.keyboard.press("Escape");
+  await player.locator(".boardName").click();
+  await page.locator("#profileBack").click();
+  await expect(position).toHaveValue("Guard");
+  await expect(alt).toHaveAttribute("aria-pressed","true");
+  await expect(page.locator("#slipSize")).toHaveText("1");
+});

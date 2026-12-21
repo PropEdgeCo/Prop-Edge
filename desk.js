@@ -285,6 +285,7 @@ let saved = readList(
     outcomes.includes(s.outcome),
 );
 legs = readList("draft", validLeg);
+$("selectionHead").append($("clearSlip"));
 const slipDrawer = $("miniSlip");
 const previewSlip = action("Preview", openSlipDrawer, "jump");
 previewSlip.id = "previewSlip";

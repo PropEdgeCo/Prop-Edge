@@ -68,6 +68,7 @@ test("review two picks, edit an alternate and block stale or changed destination
       bookEvent.date,
     ),
   );
+  await page.locator(".byPlayer").click();
   await lab.getByLabel("Select stat").selectOption("passing_yards");
   await lab.locator(".tapOffer").first().click();
   await lab.getByLabel("Select stat").selectOption("rushing_yards");

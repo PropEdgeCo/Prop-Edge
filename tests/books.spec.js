@@ -190,6 +190,7 @@ test("builder preserves alternate, filters and exact slip when visiting a chart"
   await expect.poll(() => page.evaluate(() => bookEvents().some(e => e.id === "a".repeat(32)))).toBe(true);
   await page.getByLabel("Schedule date (Eastern)").selectOption(fixture().fixtures[0][0]);
   await page.locator(".slateGame").filter({hasText:"Props"}).filter({hasText:/Buffalo|Bills|BUF/i}).first().click();
+  await page.locator(".byPlayer").click();
   await lab.getByLabel("Select player").selectOption(player.id);
   await lab.getByLabel("Select stat").selectOption("passing_yards");
   const book = lab.getByLabel(/Sportsbook for/);

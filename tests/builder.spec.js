@@ -75,6 +75,7 @@ async function board(page, league) {
     loadBooks = async () => game;
     selectMatch(game);
   }, league);
+  await page.locator(".byPlayer").click();
 }
 
 test("verified position and provider category mappings", async ({ page }) => {

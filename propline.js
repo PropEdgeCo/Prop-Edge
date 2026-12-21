@@ -89,6 +89,46 @@ const propLine = (() => {
     const g = board(game.league).find((g) => matchGame(g, game));
     return g?.players.filter((p) => !unavailableOffer(p, g)) || [];
   }
+  // Bounded catalog expansion only on the visible game. Existing slip and
+  // explicitly requested identities always have priority over the preview.
+  let previewBatch;
+  const costs = [];
+  function preview(game, ids, market, more = false) {
+    if (!enabled || !ids.length || !$("parlay").classList.contains("active")) return false;
+    const now = Date.now();
+    while (costs.length && costs[0] <= now-60000) costs.shift();
+    const current = previewBatch && matchGame(previewBatch.game,game);
+    const ranked = ids.slice(0,8).map(id=>game.league+"/"+id);
+    if (current && market && previewBatch.market !== market &&
+        ranked.some(path=>!previewBatch.paths.includes(path))) more="market";
+    if (current && !more && (previewBatch.loading || !previewBatch.away))
+      return previewBatch.loading;
+    const offset = current && more === true ? previewBatch.offset % ids.length : 0;
+    const paths = ids.slice(offset,offset+8).map(id=>game.league+"/"+id);
+    if (costs.length + paths.length > 16) {
+      const button = $("marketBoard").querySelector(".boardMore");
+      if (button) button.textContent = "Retry in a minute";
+      return "limited";
+    }
+    const batch = {game, paths, market, offset:offset+paths.length, loading:true};
+    previewBatch=batch;
+    costs.push(...paths.map(()=>now));
+    queueMicrotask(async()=>{
+      if (previewBatch!==batch) return;
+      if (!chosenGame || !matchGame(chosenGame,game) || !$("parlay").classList.contains("active")) {
+        previewBatch = null;
+        return;
+      }
+      try {
+        await loadBooks(true,true);
+      } finally {
+        batch.loading=false;
+        if (previewBatch===batch && chosenGame && matchGame(game,chosenGame))
+          drawBooks($("builderLab"),liveBooks());
+      }
+    });
+    return true;
+  }
   async function sync(primary, browsing = false, shared = []) {
     if (!enabled) return primary;
     const serial = ++generation;
@@ -98,6 +138,12 @@ const propLine = (() => {
       if (/^(NBA\/\d{1,10}|NFL\/\d{2}-\d{7})$/.test(id)) wanted.add(id);
     }
     for (const path of shared) wanted.add(path);
+    if (previewBatch) {
+      previewBatch.away = !chosenGame || !matchGame(previewBatch.game, chosenGame) ||
+        !$("parlay").classList.contains("active") || builderRoster.current(chosenGame).byPlayer;
+      if (!previewBatch.away)
+        for (const path of previewBatch.paths) wanted.add(path);
+    }
     const reports = new Map(),
       stamps = new Map();
     const next = new Map(),
@@ -362,7 +408,7 @@ const propLine = (() => {
       listings: games.reduce((n, g) => n + players(g).length, 0),
     };
   }
-  return { enabled, sync, want, board, players, chooser, status, coverage };
+  return { enabled, preview, sync, want, board, players, chooser, status, coverage };
 })();
 
 // The lab uses a sportsbook threshold only as a reference for the user's sample.

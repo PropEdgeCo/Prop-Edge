@@ -352,6 +352,14 @@ function drawBooks(panel, offers, restoring = false) {
   if (builder && !chosenGame) offers = [];
   const filters = panel.querySelector(".bookFilters");
   if (!filters) return;
+  if (builder) {
+    marketBoard.draw(chosenGame, offers);
+    if (panel.hidden) {
+      panel.querySelector(".bookRows").replaceChildren();
+      panel.querySelector(".commonProps").replaceChildren();
+      return;
+    }
+  }
   const [input, game, team, book, market] = filters.children;
   const list = panel.querySelector(".bookRows");
   const expanded = new Map();
@@ -805,6 +813,14 @@ function setProfileAction(b) {
 function updateBookButtons() {
   for (const b of document.querySelectorAll(".pickButtons button"))
     setProfileAction(b);
+  for (const b of document.querySelectorAll(".boardPick")) {
+    const q = b.quote;
+    const prior = legs.find(p => legMatch(p,q));
+    const active = !!prior && samePick(prior,q);
+    b.setAttribute("aria-pressed", String(active));
+    b.setAttribute("aria-label", (active ? "Remove " : prior ? "Replace with " : "Add ") +
+      [q.playerName, marketLabel(q.market), b.textContent, q.book].join(" · "));
+  }
   for (const b of document.querySelectorAll(".bookToggle,.tapOffer")) {
     const q = b.quote,
       prior = legs.find((p) => legMatch(p, q)),
@@ -1020,6 +1036,7 @@ function matchGame(e, g) {
 function selectMatch(game, date = game?.date) {
   $("parlay").classList.remove("reviewMode");
   chosenGame = game;
+  if (game) builderRoster.current(game).byPlayer = false;
   selectedDay = date;
   slateDate = date;
   const lab = $("builderLab");
@@ -1201,7 +1218,7 @@ function drawSchedule() {
     status.append(
       node(
         "small",
-        chosenGame && propLine.players(chosenGame).length ? "PropLine · Choose a player for prices" : chosenGame?.score
+        chosenGame && propLine.players(chosenGame).length ? "PropLine · Check current prices before use" : chosenGame?.score
           ? "Final · Player history available"
           : "No current lines · Player history available",
       ),
@@ -1242,10 +1259,13 @@ function drawSchedule() {
     const { league, away, home } = chosenGame;
     const links = builderRoster.teams(chosenGame);
     const title = node("h2", (teamNames[away] || away) + " @ " + (teamNames[home] || home));
-    const back = action("‹ Back to games", () => selectMatch(null, slateDate), "jump");
+    const back = action("‹ Games", () => selectMatch(null, slateDate), "jump");
+    back.setAttribute("aria-label","Back to games");
     const roster = matchupPlayers(chosenGame);
 
-    root.replaceChildren(back, title, node("span", gameTime(chosenGame), "gameTime"), status, links, roster);
+    const bar = node("div", null, "boardGame");
+    bar.append(back, title, node("span", gameTime(chosenGame), "gameTime"));
+    root.replaceChildren(bar, status, links, roster);
   }
 }
 document.querySelectorAll(".tab").forEach((b) =>

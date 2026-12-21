@@ -95,6 +95,7 @@ for (const same of [false, true])
           if (i) await page.getByRole("button", {name:/Back to games/}).click();
           await page.locator(".slateGame").filter({hasText:"Props"}).filter({hasText: games[same ? 0 : i].away}).click();
         }
+        if (!i || !same) await page.locator(".byPlayer").click();
         await lab.getByLabel("Select player").selectOption("fixture"+i);
         await lab.getByLabel("Select stat").selectOption("passing_yards");
         await lab.locator(".tapOffer").click();

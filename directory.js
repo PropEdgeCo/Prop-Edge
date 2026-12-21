@@ -947,7 +947,7 @@ $("profileBack").onclick = () => {
     if (origin.page === "parlay") $("builderLab").open = origin.builderOpen;
     const target = origin.button.isConnected
       ? origin.button
-      : [...$(origin.page).querySelectorAll(".legChart,.bookChart,.propPlayerGroup .jump")].find(
+      : [...$(origin.page).querySelectorAll(".legChart,.bookChart,.boardName,.propPlayerGroup .jump")].find(
           (b) =>
             b.pick
               ? b.pick === origin.button.pick
@@ -1195,7 +1195,7 @@ function setPage(page) {
   if (page === "parlay" || page === "profile") checkLineRevision();
   if (page === "parlay") {
     drawSchedule();
-    if ($("builderLab").dataset.league !== sport) {
+    if (chosenGame || $("builderLab").dataset.league !== sport) {
       $("builderLab").dataset.league = sport;
       drawBooks($("builderLab"), liveBooks());
     }
