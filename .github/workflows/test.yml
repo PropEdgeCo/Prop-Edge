@@ -63,6 +63,7 @@ jobs:
             fi
           done
           npx playwright install --with-deps chromium webkit
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf || sudo apt-get install -y fonts-dejavu-core
       - run: npx playwright test --retries=0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()

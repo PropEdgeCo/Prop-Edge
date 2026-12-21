@@ -4,7 +4,7 @@
 
 ## Reproduce
 
-Run from the root on Ubuntu 24.04 x64 with Node 24, npm, Python 3.12, bash, git, curl and tar. The lockfile is for development only. Use an isolated clean checkout. No accounts or provider keys are needed.
+Run from the root on Ubuntu 24.04 x64 with Node 24, npm, Python 3.12, bash, git, curl and tar. The lockfile is for development only. Use an isolated clean checkout with fonts-dejavu-core installed. Linux Chromium quality journeys use tests/visual-fonts.conf to keep fallback fonts and hinting consistent. No accounts or provider keys are needed.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund

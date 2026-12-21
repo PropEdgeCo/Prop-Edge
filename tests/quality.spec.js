@@ -1,6 +1,15 @@
 const {test, expect} = require("@playwright/test");
 test.use({serviceWorkers:"block", reducedMotion:"reduce", locale:"en-US", timezoneId:"America/New_York"});
 
+if (process.platform === "linux") test.use({
+  launchOptions: async ({browserName},use)=>{
+    await use(browserName==="chromium" ? {
+      args:["--font-render-hinting=none"],
+      env:{...process.env,FONTCONFIG_FILE:require("path").join(__dirname,"visual-fonts.conf")},
+    } : {});
+  }
+});
+
 test.beforeEach(async ({page,baseURL})=>{
   const origin = new URL(baseURL).origin;
   await page.route("**/*",route=>new URL(route.request().url()).origin===origin

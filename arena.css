@@ -216,7 +216,7 @@ button {
   font-size: 15px;
 }
 .report .btn {
-  font: 750 14px system-ui;
+  font: 750 14px var(--face);
   padding: 13px 21px;
   display: flex;
   gap: 23px;
