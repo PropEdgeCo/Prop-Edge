@@ -584,6 +584,7 @@ const ehr = (() => {
             );
             const k =
               stat.value ||
+              (nba && predictions.some((r) => r.id === p.id && r.market === "points") ? "points" : "") ||
               choice?.market ||
               (byPlayer.some((q) => q.market === main(p))
                 ? main(p)
@@ -804,6 +805,8 @@ const ehr = (() => {
           (r) => r.market === menu.value && r.version === lineModel.version,
         );
         const graded = frozen.filter((r) => Number.isFinite(r.error));
+        const past = data.archived?.[menu.value] || {n:0, graded:0, error:0};
+        const resolved = graded.length + past.graded;
         result.replaceChildren(
           node(
             "p",
@@ -814,12 +817,16 @@ const ehr = (() => {
                   (sample?.graded || 0) +
                   " decided · " +
                   (sample?.pushes || 0) +
-                  " pushes in the recent snapshot window"
+                  " pushes · " +
+                  (sample?.gradedPlayerGames || 0) + " of " +
+                  (sample?.playerGames || 0) + " player games resolved. Alternate lines share outcomes."
               : "Sportsbook tracking unavailable",
           ),
           node(
             "strong",
-            m.released ? "Experimental projection" : "Projection withheld",
+            m.method === "ridge/season-role"
+              ? "PE Projection · season and recent workload"
+              : m.released ? "Experimental projection" : "Projection withheld",
           ),
           node(
             "p",
@@ -841,13 +848,13 @@ const ehr = (() => {
           ),
           node(
             "p",
-            frozen.length +
+            frozen.length + past.n +
               " frozen before play · " +
-              graded.length +
+              resolved +
               " resolved" +
-              (graded.length
+              (resolved
                 ? " · average miss " +
-                  average(graded.map((r) => r.error)).toFixed(2)
+                  (graded.reduce((sum,r)=>sum+r.error,past.error)/resolved).toFixed(2)
                 : ""),
           ),
         );

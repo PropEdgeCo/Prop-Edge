@@ -84,6 +84,9 @@ def verify():
 
 def simulate(league, player, date, market, lines):
     data = read("ehr-v2/" + league)
+    archive = ROOT/"archive"/("nba-"+date+".json")
+    if league == "nba" and len(date)==10 and date.replace("-","").isdigit() and archive.exists():
+        data["rows"].extend(json.loads(archive.read_text()))
     rows = [
         r
         for r in data["rows"]

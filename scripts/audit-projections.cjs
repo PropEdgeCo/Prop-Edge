@@ -5,6 +5,9 @@ const fs = require("node:fs"),
 const read = (k) => JSON.parse(fs.readFileSync("data/" + k + ".json", "utf8"));
 let now;
 const combine=vm.runInNewContext(fs.readFileSync("research.js","utf8").split("let supplement;")[0]+";nflCombinations");
+const nbaLogs = vm.runInNewContext("function nbaGameLogs" +
+  fs.readFileSync("directory.js","utf8").split("function nbaGameLogs")[1]
+    .split("// Share only concurrent")[0] + ";nbaGameLogs");
 const context = {
   Date: class extends Date {
     static now() {
@@ -41,7 +44,7 @@ const model = vm.runInNewContext(
       }
       const rows =
         league === "NBA" ? read("nba/" + r.id) : idx.history[r.id] || [];
-      const games = rows.map(([date, team, , , ...v]) => ({
+      const games = league==="NBA" ? nbaLogs(idx,rows) : rows.map(([date, team, , , ...v]) => ({
         date,
         team,
         stats: Object.fromEntries(

@@ -1504,7 +1504,6 @@ async function profileHistory(p, league, index) {
                       : "passing_yards attempts completions passing_tds passing_interceptions carries rushing_yards rushing_tds targets receptions receiving_yards receiving_tds def_tackles_solo def_sacks";
                   for (const k of metrics.split(" ")) {
                     const projections=[left,right].map(d=>lineModel.project(lineModel.history(d.games.filter(g=>g.season_type==="REG")),k,index.season+"-08-01",null,lineModel.context(d,league)));
-                    if(projections.some(p=>Number.isFinite(p.estimate)))row("PE Projection · "+marketLabel(k),projections.map(p=>Number.isFinite(p.estimate)?lineModel.fmt(p.estimate)+" · "+p.date:"—"));
                     if (
                       samples.some((g) =>
                         g.some((x) => Number.isFinite(x.stats[k])),
@@ -1514,12 +1513,13 @@ async function profileHistory(p, league, index) {
                         k.replaceAll("_", " "),
                         samples.map((g) => researchSample(g, k)),
                       );
+                    if(projections.some(p=>Number.isFinite(p.estimate)))row("PE Projection · "+marketLabel(k),projections.map(p=>Number.isFinite(p.estimate)?lineModel.fmt(p.estimate)+" · "+p.date:"—"));
                   }
                   result.replaceChildren(
                     table,
                     node(
                       "p",
-                      "Regular season · latest matching games per player, possibly across seasons. Mean · recorded/games. — means unavailable. EHR rows show upcoming games and ignore history filters.",
+                      "Regular season · latest matching games per player, possibly across seasons. Mean · recorded/games. — means unavailable. PE Projections show upcoming games and ignore history filters.",
                       "muted",
                     ),
                   );

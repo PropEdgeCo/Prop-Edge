@@ -295,6 +295,12 @@ test("EHR follows the selected threshold from builder to profile without adding 
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 770 });
+  // Exercise the withheld state even after the points model qualifies.
+  await page.route("**/data/ehr-v2/nba.json*",route=>{
+    const json=structuredClone(require("../data/ehr-v2/nba.json"));
+    json.markets.points.released=false;
+    return route.fulfill({json});
+  });
   await board(page, "NBA");
   const lab = page.locator("#builderLab");
   await lab.locator(".guidedPlayer").filter({ hasText: "Luka" }).click();

@@ -6,7 +6,15 @@ from zoneinfo import ZoneInfo
 from statistics import fmean, median, pvariance
 from pathlib import Path
 import json
-from ehr_features import VERSION, LABELS, cases, dataset, numeric, current_role
+from ehr_features import (
+    VERSION,
+    LABELS,
+    cases,
+    dataset,
+    numeric,
+    current_role,
+    season_cases,
+)
 from ehr_data import DATA, read
 
 ROOT = DATA / "ehr-v2"
@@ -30,7 +38,7 @@ def approved(r):
 
 
 def grid(params, x, role=None):
-    inputs = role if params.get("role") else x
+    inputs = role if params.get("role") or params.get("seasonInputs") else x
     center = params["bias"] + sum(
         a * b for a, b in zip(params["weights"], inputs, strict=True)
     )
@@ -94,6 +102,40 @@ def identity(r):
     )
 
 
+def archive_nba(path, rows, today, previous):
+    """Keep the phone payload bounded. Commit complete graded distributions by date."""
+    active, batches = [], {}
+    cutoff = (datetime.fromisoformat(today) - timedelta(days=3)).date().isoformat()
+    for row in rows:
+        if row["date"] < cutoff and (
+            "actual" in row
+            or (
+                datetime.fromisoformat(today) - datetime.fromisoformat(row["date"])
+            ).days
+            > 15
+        ):
+            batches.setdefault(row["date"], []).append(row)
+        else:
+            active.append(row)
+    for date, batch in batches.items():
+        dest = path.parent / "archive" / ("nba-" + date + ".json")
+        dest.parent.mkdir(exist_ok=True)
+        stored = json.loads(dest.read_text()) if dest.exists() else []
+        keys = {identity(r) for r in stored}
+        for r in batch:
+            if identity(r) in keys:
+                raise ValueError("Duplicate archived forecast")
+            stats = previous.setdefault(r["market"], dict(n=0, graded=0, error=0))
+            stats["n"] += 1
+            if "error" in r:
+                stats["graded"] += 1
+                stats["error"] += r["error"]
+        dest.write_text(
+            json.dumps(stored + batch, allow_nan=False, separators=(",", ":")) + "\n"
+        )
+    return active
+
+
 def update(league, now, private=False):
     path = (DATA.parents[1] / "ehr-private" if private else ROOT) / (league + ".json")
     path.parent.mkdir(exist_ok=True, mode=0o700)
@@ -123,6 +165,9 @@ def update(league, now, private=False):
         if (ROOT / "baselines.json").exists()
         else {}
     )
+    if league == "nba" and (ROOT / "season.json").exists():
+        for key, item in json.loads((ROOT / "season.json").read_text()).items():
+            studies["nba/season/" + key] = item
     archived = old.get("superseded", [])
     prior = {identity(r): r for r in rows}
     for file in sorted(ROOT.glob(league + "-*.json")):
@@ -135,7 +180,7 @@ def update(league, now, private=False):
         ):
             raise ValueError("Mixed models")
         original = approved(r)
-        for name in (league + "/" + k, league + "/role/" + k):
+        for name in (league + "/" + k, league + "/role/" + k, league + "/season/" + k):
             candidate = studies.get(name)
             if (
                 not original
@@ -161,8 +206,18 @@ def update(league, now, private=False):
         )
         if not upcoming or (not ok and not private) or "params" not in r:
             continue
-        for day, pid, _, x, _ in cases(league, k, past, upcoming):
-            if day <= r["through"] or int(r["first"][:4]) != year:
+        season_model = r["params"].get("seasonInputs")
+        if season_model and (league != "nba" or year != 2026):
+            continue
+        inputs = (
+            season_cases(past, year, k, upcoming)
+            if season_model
+            else ((*case, None) for case in cases(league, k, past, upcoming))
+        )
+        for day, pid, _, x, _, role in inputs:
+            if day <= r["through"] or (
+                not season_model and int(r["first"][:4]) != year
+            ):
                 continue
             rec = dict(
                 games[pid],
@@ -180,7 +235,6 @@ def update(league, now, private=False):
                     or datetime.fromisoformat(previous["start"]) <= now
                 ):
                     continue
-            role = None
             if r["params"].get("role"):
                 role = current_role(past[pid], day, x, k)
                 if not role:
@@ -216,6 +270,9 @@ def update(league, now, private=False):
         rows=rows,
         superseded=archived,
     )
+    if league == "nba":
+        payload["archived"] = old.get("archived", {})
+        payload["rows"] = archive_nba(path, rows, today, payload["archived"])
     path.write_text(json.dumps(payload, separators=(",", ":"), allow_nan=False) + "\n")
     print(league, len(rows), "frozen", sum("actual" in r for r in rows), "resolved")
 
