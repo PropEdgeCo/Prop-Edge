@@ -293,3 +293,47 @@ test("NBA three-leg slip keeps the exact tapped ID when main and alternate overl
   await expect(page.locator("#parlayHint")).toContainText("Selection changed");
   await expect(page.locator("#openFD")).not.toHaveAttribute("href", /.+/);
 });
+
+test("FanDuel uses the source kickoff and copies only the unchanged whole slip", async ({page})=>{
+  await page.goto("/");
+  await page.click(".slip");
+  let rows;
+  const url="https://sportsbook.fanduel.com/addToBetslip?marketId[]=42.1&selectionId[]=11&marketId[]=42.2&selectionId[]=12";
+  await page.route("**/v1/slip",route=>{
+    rows=route.request().postDataJSON();
+    return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{link:url}});
+  });
+  const stamp=await page.evaluate(async()=>{
+    await loadBooks();
+    Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>window.copied=text},configurable:true});
+    const start=new Date(Math.ceil(Date.now()/1000)*1000+3600000);
+    const providerStart=start.toISOString();
+    const event={id:"fixture",league:"NFL",date:start.toLocaleDateString("sv-SE",{timeZone:"America/New_York"}),home:"BUF",away:"CHI",startsAt:providerStart.replace(".000Z","Z")};
+    event.offers=["passing_yards","rushing_yards"].map((market,i)=>({
+      league:"NFL",player:"00-0034857",playerName:"Josh Allen",event:event.id,team:"BUF",
+      market,bookId:"fanduel",book:"FanDuel",canLink:true,source:"PropLine",
+      side:"Over",line:i?21.5:210.5,price:-110,providerStart,
+      updatedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+600000).toISOString()
+    }));
+    bookEvent=event;
+    legs=event.offers.map(bookedLeg);
+    renderLegs();
+    return providerStart;
+  });
+  await page.click("#transferBook");
+  const modal=page.locator(".sharedDialog");
+  await expect(modal.locator("a")).toHaveAttribute("href",url);
+  expect(rows.map(r=>r[3])).toEqual([stamp,stamp]);
+  await modal.getByText("Copy FanDuel link").click();
+  expect(await page.evaluate(()=>window.copied)).toBe(url);
+  await page.evaluate(()=>legs.push({...legs[0]}));
+  await modal.locator("a").click();
+  await expect(modal).toContainText("expired");
+  await modal.getByText("Close").click();
+  await page.evaluate(()=>{
+    legs.pop();
+    for(const q of bookEvent.offers)q.updatedAt=new Date(Date.now()-320000).toISOString();
+    renderLegs();
+  });
+  await expect(page.locator("#transferBook")).toContainText("Refresh FanDuel");
+});

@@ -176,7 +176,10 @@ for (const league of ["NBA", "NFL"])
           ],
         };
       });
+      // The other feed can publish an earlier tip or omit the milliseconds.
+      primary.startsAt = new Date(Date.parse(startsAt)-60000).toISOString().replace(/\.\d{3}Z$/, "Z");
       const merged = await page.evaluate((e) => propLine.sync([e]), primary);
+      expect(merged[0].offers.find(q=>q.source==="PropLine").providerStart).toBe(startsAt);
       expect(merged).toHaveLength(1);
       expect(merged[0].offers.map((q) => [q.line, q.price, q.event])).toEqual([
         [20.5, -105, primary.id],

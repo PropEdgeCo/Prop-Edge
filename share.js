@@ -220,7 +220,7 @@ const researchShare = (() => {
     draw();
     modal.addEventListener("close", () => clearTimeout(timer));
   }
-  function requestRows(picks) {
+  function requestRows(picks, allowDelayed = false) {
     if (!picks.length || picks.length > 12 || !hosts.has(picks[0].bookId))
       return;
     const rows = [];
@@ -235,14 +235,14 @@ const researchShare = (() => {
         q.source !== "PropLine" ||
         q.requiresSelection ||
         p.matchup !== eventLabel(quoteEvent(q)) ||
-        Date.now() - Date.parse(q.updatedAt) >= 300000
+        (!allowDelayed && Date.now() - Date.parse(q.updatedAt) >= 300000)
       )
         return;
       rows.push([
         q.league,
         q.player,
         p.matchup,
-        quoteEvent(q).startsAt,
+        q.providerStart || new Date(quoteEvent(q).startsAt).toISOString(),
         q.market,
         q.bookId,
         q.side,
@@ -254,14 +254,29 @@ const researchShare = (() => {
     }
     return rows;
   }
-  async function transfer(picks) {
+  async function transfer(picks, whole = false) {
     const { modal, body } = dialog("Sportsbook transfer");
     body.setAttribute("role", "status");
     body.textContent = "Checking exact picks…";
+    const unchanged = () => whole
+      ? picks.length === legs.length && picks.every((p,i) => p === legs[i])
+      : picks.every(p => legs.includes(p));
+    // A delayed browsing quote cannot be sent. Refresh once on explicit tap.
+    if (!requestRows(picks) && requestRows(picks, true)) {
+      body.textContent = "Refreshing the selected lines…";
+      await loadBooks(true).catch(() => null);
+      if (!modal.open) return;
+    }
     const rows = requestRows(picks);
+    if (!rows || !unchanged()) {
+      body.textContent = unchanged() && requestRows(picks, true)
+        ? "Waiting for fresh prices. Try again after the next sportsbook update."
+        : "Slip or prices changed. Review each pick before trying again.";
+      return;
+    }
     const valid = () =>
       rows &&
-      picks.every((p) => legs.includes(p)) &&
+      unchanged() &&
       JSON.stringify(requestRows(picks)) === JSON.stringify(rows);
     try {
       if (!valid()) throw Error();
@@ -314,6 +329,35 @@ const researchShare = (() => {
         }
       };
       body.append(a);
+      if (rows[0][5] === "fanduel") {
+        const note = node("small");
+        const copy = async () => {
+          if (!valid()) return expire();
+          try {
+            await navigator.clipboard.writeText(link);
+            note.textContent = "FanDuel link copied";
+          } catch {
+            if (!valid()) return expire();
+            const field = document.createElement("textarea");
+            field.readOnly = true;
+            field.value = link;
+            field.setAttribute("aria-label", "FanDuel link");
+            note.replaceChildren(field);
+            field.select();
+          }
+        };
+        body.append(action("Copy FanDuel link",copy,"btn secondary"));
+        if (navigator.share)
+          body.append(action("Share FanDuel link",async () => {
+            if (!valid()) return expire();
+            try {
+              await navigator.share({title:"FanDuel slip",url:link});
+            } catch (err) {
+              if (err.name !== "AbortError") await copy();
+            }
+          },"btn secondary"));
+        body.append(note);
+      }
     } catch {
       body.textContent =
         "Transfer unavailable. Review each pick or copy your research link.";
@@ -331,11 +375,17 @@ const researchShare = (() => {
   }
   function update() {
     const button = byId("transferBook");
-    button.hidden = !requestRows(legs);
+    const ready = requestRows(legs);
+    const delayed = !ready && legs[0]?.bookId === "fanduel" && requestRows(legs,true);
+    button.hidden = !ready && !delayed;
+    if (delayed) {
+      button.textContent = "Refresh FanDuel lines · " + legs.length;
+      return;
+    }
     if (!button.hidden)
       button.textContent = "Get " + legs[0].book + " link · " + legs.length;
   }
-  byId("transferBook").onclick = () => transfer([...legs]);
+  byId("transferBook").onclick = () => transfer([...legs],true);
   byId("shareResearch").onclick = () => share(true);
   byId("copyResearch").onclick = () => share(false);
   addEventListener("DOMContentLoaded", preview);
