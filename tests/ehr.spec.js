@@ -258,6 +258,9 @@ test("native share, copy fallback and read-only recipient reject substitutions",
  await recipient.keyboard.press("Escape")
  await recipient.goto("/#research1=broken")
  await expect(recipient.locator(".sharedDialog")).toContainText("Invalid")
+ await recipient.goto(link)
+ await expect(recipient.locator(".sharedDialog")).toContainText("Luka Doncic")
+ await expect(recipient.locator(".sharedDialog")).toHaveCount(1)
  await recipient.close()
 })
 test("provider link review prevents changed picks and mixed books",async({page})=>{

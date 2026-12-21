@@ -109,9 +109,21 @@ const researchShare = (() => {
     modal.showModal();
     return { modal, body };
   }
+  let activePreview;
   function preview() {
+    // A hash navigation can precede the previous dialog's queued close event.
+    // Retire only the research preview, leaving sportsbook review independent.
+    if (activePreview) {
+      if (activePreview.open) activePreview.close();
+      activePreview.remove();
+      activePreview = null;
+    }
     if (!location.hash.startsWith("#research1=")) return;
     const { modal, body } = dialog("Shared research");
+    activePreview = modal;
+    modal.addEventListener("close", () => {
+      if (activePreview === modal) activePreview = null;
+    }, { once: true });
     let picks;
     try {
       const code = location.hash.slice(11);
