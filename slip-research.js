@@ -164,7 +164,7 @@ const slipResearch = (() => {
     const sample = recent.filter((g) => Number.isFinite(g.stats[p.market]));
     const withheld = node(
       "small",
-      "Predicted hit percentage (EHR) withheld pending validation.",
+      "PE hit probability (EHR) withheld pending validation.",
       "muted",
     );
     out.replaceChildren();

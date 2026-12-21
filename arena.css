@@ -3540,3 +3540,35 @@ body:not([data-league="NFL"]) #tdDaily {display:none}
 #ehrDialog .ehrReport summary {color:var(--lime)}
 #ehrDialog .btn {min-height:44px;width:100%}
 #ehrDialog .jump {white-space:normal}
+
+/* Player-first EHR sheet */
+#ehrDialog:has(.peTools) { width:min(96vw,790px);max-height:92dvh;background:#0c0e12 }
+#ehrDialog .peTools,.peFoot,.pePlayer { display:flex;align-items:center;gap:8px }
+#ehrDialog .peTools .jump,.peFoot .jump {min-height:44px;padding:8px 12px;background:#1b1e25;border-radius:12px;color:#eceef2}
+#ehrDialog .peTools .jump:last-child,.peFoot .jump:last-child:not(:only-child){margin-left:auto}
+#ehrDialog .peTools [aria-pressed=true],#ehrDialog .peFoot .jump:last-child:not(:only-child){background:linear-gradient(120deg,#ffe6a5,#efb74f);color:#16120b}
+#ehrDialog .peTools .jump:disabled{opacity:.5}
+.peFilters,.peValues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.peFilters :last-child{grid-column:1/-1}
+#ehrDialog:has(.peTools) .search{font-size:16px;min-width:0;max-width:100%;margin:0;height:45px;padding:7px 10px;border-color:#44464c}
+#ehrDialog:has(.peTools) .ehrContent>div:nth-child(2){display:grid;gap:8px;min-width:0}
+#ehrDialog .peList{display:grid;gap:12px;min-width:0}
+.peCard{background:linear-gradient(120deg,#1d2027,#121419);padding:14px;border:1px solid #343741;border-radius:18px;min-width:0}
+.pePlayer .portrait{width:48px;height:48px;border-radius:50%;object-fit:cover}
+.pePlayer strong{font-size:19px;line-height:1.2;display:block}
+.peCard small,.peNote{display:block;color:#bbc1cc;font-size:12px;line-height:1.5}
+.peMarket{display:block;margin:10px 0 6px;color:#ffdb8b;font-size:14px}
+.peValues{grid-template-columns:1.25fr 1fr .85fr;background:#0c0e13;border-radius:12px;padding:10px 8px;margin:6px 0;gap:4px}
+.peValues b{display:block;font-size:18px;line-height:1.25;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.peValues div:first-child b{color:#ffdb8b}
+#ehrDialog .peCard select.search{margin-top:9px}
+.peFoot{margin-top:9px;justify-content:space-between}
+@media(min-width:720px){.peList{grid-template-columns:repeat(2,minmax(0,1fr))}.peList>.peTools{grid-column:1/-1}.peFilters{grid-template-columns:1fr 1fr 1.6fr}.peFilters :last-child{grid-column:auto}}
+.peSearch {display:grid;gap:6px;grid-template-columns:minmax(0,1fr) auto;align-items:start}
+.peSearch details{margin:0;border:0;padding:0}
+.peSearch details[open]{grid-column:1/-1}
+.peSearch:has(details[open]) input{grid-column:1/-1}
+#ehrDialog .peSearch summary{font-size:13px;padding:11px 4px}
+#ehrDialog .peValues small{font-size:11px}
+#ehrDialog .peValues b{font-size:clamp(15px,4.2vw,18px)}
+#ehrDialog .peValues{grid-template-columns:1.1fr 1.2fr .7fr}

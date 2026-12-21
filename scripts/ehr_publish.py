@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from statistics import fmean, median, pvariance
 from pathlib import Path
 import json
-from ehr_features import VERSION, LABELS, cases, dataset, numeric
+from ehr_features import VERSION, LABELS, cases, dataset, numeric, current_role
 from ehr_data import DATA, read
 
 ROOT = DATA / "ehr-v2"
@@ -18,7 +18,7 @@ def approved(r):
         return False
     t = r["test"]
     return (
-        r["model"].split("/")[0] in ("ridge", "bayes")
+        r["model"].split("/")[0] in ("ridge", "bayes", "baseline")
         and len(r["counts"]) == 4
         and all(n >= m for n, m in zip(r["counts"], (100, 30, 75, 100)))
         and r["dates"] >= 10
@@ -29,9 +29,10 @@ def approved(r):
     )
 
 
-def grid(params, x):
+def grid(params, x, role=None):
+    inputs = role if params.get("role") else x
     center = params["bias"] + sum(
-        a * b for a, b in zip(params["weights"], x, strict=True)
+        a * b for a, b in zip(params["weights"], inputs, strict=True)
     )
     values = [round(center + (1 + x[6]) * z) for z in params["offsets"]]
     if len(values) != 200 or sorted(values) != values or len(x) != len(LABELS):
@@ -64,7 +65,7 @@ def fixtures(league, players, now):
     result = {}
     for p in roster:
         pid, team = p["id"], p["last_recorded_team"]
-        if counts[pid] != 1 or len(next_game.get(team, [])) != 1:
+        if counts[pid] != 1 or not next_game.get(team):
             continue
         if nfl and (not p["confirmed"] or p["status"] != "ACT"):
             continue
@@ -117,6 +118,13 @@ def update(league, now, private=False):
         for pid, g in games.items()
     }
     markets = {}
+    studies = (
+        json.loads((ROOT / "baselines.json").read_text())
+        if (ROOT / "baselines.json").exists()
+        else {}
+    )
+    archived = old.get("superseded", [])
+    prior = {identity(r): r for r in rows}
     for file in sorted(ROOT.glob(league + "-*.json")):
         r = json.loads(file.read_text())
         k = r["market"]
@@ -126,10 +134,25 @@ def update(league, now, private=False):
             or r["version"] != VERSION
         ):
             raise ValueError("Mixed models")
+        original = approved(r)
+        for name in (league + "/" + k, league + "/role/" + k):
+            candidate = studies.get(name)
+            if (
+                not original
+                and candidate
+                and candidate["league"] == league
+                and candidate["market"] == k
+                and approved(candidate)
+            ):
+                r = candidate
+                break
         ok = approved(r)
         t = r.get("test", {})
         markets[k] = dict(
             released=ok,
+            originalReleased=original,
+            method=r.get("model") if ok else None,
+            probabilityReleased=False,
             n=t.get("n"),
             mae=t.get("mae"),
             coverage=t.get("coverage"),
@@ -149,9 +172,32 @@ def update(league, now, private=False):
                 version=VERSION,
                 issued=now.isoformat(),
             )
-            if identity(rec) in seen:
-                continue
-            v = grid(r["params"], x)
+            previous = prior.get(identity(rec))
+            if previous:
+                if (
+                    previous["through"] >= rec["through"]
+                    or "actual" in previous
+                    or datetime.fromisoformat(previous["start"]) <= now
+                ):
+                    continue
+            role = None
+            if r["params"].get("role"):
+                role = current_role(past[pid], day, x, k)
+                if not role:
+                    continue
+            v = grid(r["params"], x, role)
+            if previous:
+                archived.append(previous)
+                rows.remove(previous)
+            rec.update(
+                method=r["model"],
+                season=x[5],
+                recent=x[1],
+                games=sum(
+                    g[0] >= str(year) + "-08-01" and numeric(g[-1].get(k))
+                    for g in past[pid]
+                ),
+            )
             rec.update(
                 estimate=fmean(v),
                 median=median(v),
@@ -162,7 +208,14 @@ def update(league, now, private=False):
             )
             rows.append(rec)
             seen.add(identity(rec))
-    payload = dict(version=VERSION, league=league, markets=markets, rows=rows)
+    payload = dict(
+        lineProtocol=1,
+        version=VERSION,
+        league=league,
+        markets=markets,
+        rows=rows,
+        superseded=archived,
+    )
     path.write_text(json.dumps(payload, separators=(",", ":"), allow_nan=False) + "\n")
     print(league, len(rows), "frozen", sum("actual" in r for r in rows), "resolved")
 

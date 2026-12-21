@@ -195,7 +195,8 @@ test("public research shows only held-out aggregates and supports keyboard navig
   await page.goto("/");
   const home = page.locator("#ehrHome");
   await home.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "EHR research" });
+  await page.getByRole("dialog",{name:"EHR research"}).getByRole("button",{name:"Accuracy"}).click();
+  const dialog = page.getByRole("dialog", { name: "Accuracy" });
   await expect(dialog).toContainText("No validated forecasts");
   await expect(dialog.getByLabel("Projection market")).toBeVisible();
   await dialog.getByText(/Archived v1/).click();
@@ -345,6 +346,7 @@ test("technical scores are collapsed and player comparisons show the recorded ev
  await page.goto("/")
  await page.click("#ehrHome")
  const dialog=page.locator("#ehrDialog")
+ await dialog.getByRole("button",{name:"Accuracy"}).click()
  await expect(dialog.locator(".ehrMetrics")).toBeHidden()
  await expect(dialog).toContainText("Actual hits")
  await dialog.getByText(/Archived v1/).click()
@@ -385,4 +387,50 @@ test("a released pregame distribution stays fixed across alternate thresholds", 
   expect(result.labels).toEqual(["Fixture","Fixture · Last verified"]);
   expect(result.bars).toBe(record.bins.length);
   expect(result.width).toBeLessThanOrEqual(320);
+});
+
+test("player-first research, filters, NFL projection, NBA withholding and return",async({page})=>{
+  const sample=require("../data/ehr-v2/nfl.json").rows.find(r=>r.id==="00-0033873"&&r.market==="attempts"&&r.date==="2026-12-21");
+  // Replay the ungraded slate even after the automatic scorer runs.
+  await page.route("**/data/ehr-v2/nfl.json*",route=>{
+    const json=structuredClone(require("../data/ehr-v2/nfl.json"));
+    for(const r of json.rows) if(r.date===sample.date) delete r.actual;
+    return route.fulfill({json});
+  });
+  for(const league of ["nfl","nba"]) await page.route("**/data/"+league+"/board.json*",route=>{
+    const json=structuredClone(require("../data/"+league+"/board.json"));
+    for(const g of json) if(g[0]>=sample.date) g[3]=g[4]=null;
+    return route.fulfill({json});
+  });
+  await page.clock.setFixedTime(new Date(Date.parse(sample.issued)+1000));
+  await page.setViewportSize({width:320,height:750});
+  await page.goto("/");
+  await page.click("#ehrHome");
+  const d=page.locator("#ehrDialog"),card=d.locator(".peCard").filter({hasText:sample.name});
+  await expect(card.getByText("PE Projection",{exact:true})).toBeVisible();
+  await expect(card.locator(".peValues b").first()).toHaveText(String(sample.estimate));
+  await expect(card.locator(".peValues b").last()).toHaveText("—");
+  await expect(card.locator("img")).toHaveCount(1);
+  await expect(d.locator(".ehrMetrics")).toHaveCount(0);
+  await d.locator(".peSearch summary").click();
+  await d.getByLabel("Team",{exact:true}).selectOption(sample.team);
+  await d.getByLabel("Position",{exact:true}).selectOption("QB");
+  await d.getByLabel("Statistical category").selectOption("completions");
+  await d.getByLabel("Find a player").fill("Mahomes");
+  await expect(card.locator(".peMarket")).toContainText(/completions/i);
+  await card.getByText("Player chart").click();
+  await expect(page.locator("#profileBack")).toHaveText(/EHR/);
+  await page.click("#profileBack");
+  await expect(d.getByLabel("Statistical category")).toHaveValue("completions");
+  await expect(card.locator(".peMarket")).toContainText(/completions/i);
+  await d.getByRole("button",{name:"NBA",exact:true}).click();
+  await expect(d.locator(".peCard").first()).toContainText("model checks did not pass");
+  await expect(d.locator(".peCard").first()).toContainText("Season avg");
+  await expect(d.locator(".peCard").first().locator(".peValues b").first()).toHaveText("—");
+  expect(await d.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
+});
+test("PE EHR grades the same mass at alternate lines without leaking a percentage",async({page})=>{
+  await page.goto("/");
+  const result=await page.evaluate(()=>[1.5,2,2.5,3].map(line=>lineModel.rates([[1,20],[2,100],[3,80]],line)));
+  expect(result).toEqual([{Over:.9,Under:.1,Push:0},{Over:.4,Under:.1,Push:.5},{Over:.4,Under:.6,Push:0},{Over:0,Under:.6,Push:.4}]);
 });

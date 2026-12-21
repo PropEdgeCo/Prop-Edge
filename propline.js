@@ -480,7 +480,7 @@ async function loadLabPlayer(league, id, market, quote) {
         ),
         node(
           "small",
-          Number.isFinite(model.estimate)?"EHR · "+lineModel.fmt(model.estimate)+" · "+eventLabel(model):"Projection withheld · "+model.reason,
+          Number.isFinite(model.estimate)?"PE Projection · "+lineModel.fmt(model.estimate)+" · "+eventLabel(model):"Projection withheld · "+model.reason,
         ),
       );
       labSelection = { league, id, key, quote: key === market ? quote : null };

@@ -72,6 +72,8 @@ const lineModel = (() => {
           ? "Projection withheld · model checks did not pass."
           : "Insufficient data for this market.",
       };
+    if (games.length < 10)
+      return { reason: "Fewer than 10 prior regular-season games." };
     const rows = data.rows.filter(
       (r) =>
         r.market === market &&
@@ -112,8 +114,39 @@ const lineModel = (() => {
       seasonN: season.length,
     };
   }
+  function rates(bins, line) {
+    if (!Array.isArray(bins) || !Number.isFinite(line)) return;
+    let Over = 0,
+      Under = 0,
+      Push = 0;
+    for (const pair of bins) {
+      if (!Array.isArray(pair) || pair.length !== 2) return;
+      const [v, n] = pair;
+      if (!Number.isSafeInteger(v) || !Number.isSafeInteger(n) || n < 1) return;
+      if (v > line) Over += n;
+      else if (v < line) Under += n;
+      else Push += n;
+    }
+    if (Over + Under + Push !== 200) return;
+    return { Over: Over / 200, Under: Under / 200, Push: Push / 200 };
+  }
+  function hit(model, p) {
+    if (!p || !Number.isFinite(model?.estimate)) return;
+    const mass = rates(model.bins, p.line);
+    const test = snapshots.get(model.league.toUpperCase())?.data?.markets[
+      model.market
+    ];
+    if (
+      !mass ||
+      test?.probabilityReleased !== true ||
+      !test.validatedLines?.includes(p.line) ||
+      !["Over", "Under"].includes(p.side)
+    )
+      return;
+    return (100 * mass[p.side]).toFixed(1) + "%";
+  }
   function distribution(model) {
-    const plot = disclosure("EHR · Outcome distribution");
+    const plot = disclosure("PE Projection · Outcome distribution");
     plot.append(
       node(
         "p",
@@ -135,6 +168,8 @@ const lineModel = (() => {
   async function matchup(panel, league, date, teams) {
     const data = await load(league);
     if (!data) return;
+    if (games.length < 10)
+      return { reason: "Fewer than 10 prior regular-season games." };
     const rows = data.rows.filter(
       (r) =>
         r.date === date &&
@@ -143,7 +178,7 @@ const lineModel = (() => {
         eligible(r, league, data),
     );
     if (!rows.length) return;
-    const list = disclosure("EHR · Pregame projections (" + rows.length + ")");
+    const list = disclosure("PE Projections (" + rows.length + ")");
     for (const r of rows)
       list.append(
         node(
@@ -189,7 +224,11 @@ const lineModel = (() => {
     const ok = Number.isFinite(model.estimate);
     const line = p && p.format !== "binary" ? thresholdLabel(p) : null;
     pair.append(
-      tile("PropEdge EHR", ok ? fmt(model.estimate) : "—", "Projected stat"),
+      tile(
+        "PE Projection",
+        ok ? fmt(model.estimate) : "—",
+        "PropEdge · stat units",
+      ),
       tile(
         book
           ? p.book
@@ -205,6 +244,14 @@ const lineModel = (() => {
       ),
     );
     root.append(pair);
+    if (p)
+      root.append(
+        node(
+          "small",
+          "PE EHR · " +
+            (hit(model, p) || "Unavailable · line probabilities unvalidated"),
+        ),
+      );
     if (ok) {
       if (line)
         root.append(
@@ -228,13 +275,16 @@ const lineModel = (() => {
         "How we projected it",
         node(
           "p",
-          "EHR " +
+          "PE Projection " +
             version +
             " · " +
             eventLabel(model) +
+            (model.method === "baseline/L20"
+              ? " · Calibrated recent average (20 games, 10 if incomplete)"
+              : " · Regularized regression") +
             " · records through " +
             model.through +
-            ". We model form, workload, rest, venue and opponent history before comparing the book line. Average miss " +
+            ". We estimate the stat independently of the book line. The spread reflects recent variability. Average miss " +
             fmt(model.mae) +
             " across " +
             model.count +
@@ -300,6 +350,9 @@ const lineModel = (() => {
   }
   return {
     version,
+    eligible,
+    rates,
+    hit,
     load,
     context,
     distribution,

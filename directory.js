@@ -891,6 +891,13 @@ function drawDirectory(more = false) {
             $("profileBody").prepend(warning);
           }
         }
+        if(origin?.predictions){
+          $("profileBack").textContent="← EHR research";
+          if(!origin.quote&&origin.key){
+            const row=[...document.querySelectorAll("#profile .marketRow")].find(r=>r.dataset.market===origin.key);
+            if(row&&row.getAttribute("aria-expanded")!=="true")row.click();
+          }
+        }
         rememberPlayer(p, league);
       } catch {
         if (token === request) meta.textContent = "Unavailable · tap to retry";
@@ -915,6 +922,7 @@ $("profileBack").onclick = () => {
   if (lastPlayer?.quote || lastPlayer?.game) {
     const origin = lastPlayer;
     lastPlayer = null;
+    if(origin.predictions){navigate("home");ehr.players(origin.game.league,origin.predictions);return;}
     switchTab(origin.page);
     if (origin.page === "parlay") $("builderLab").open = origin.builderOpen;
     const target = origin.button.isConnected
@@ -1486,7 +1494,7 @@ async function profileHistory(p, league, index) {
                       : "passing_yards attempts completions passing_tds passing_interceptions carries rushing_yards rushing_tds targets receptions receiving_yards receiving_tds def_tackles_solo def_sacks";
                   for (const k of metrics.split(" ")) {
                     const projections=[left,right].map(d=>lineModel.project(lineModel.history(d.games.filter(g=>g.season_type==="REG")),k,index.season+"-08-01",null,lineModel.context(d,league)));
-                    if(projections.some(p=>Number.isFinite(p.estimate)))row("EHR · "+marketLabel(k),projections.map(p=>Number.isFinite(p.estimate)?lineModel.fmt(p.estimate)+" · "+p.date:"—"));
+                    if(projections.some(p=>Number.isFinite(p.estimate)))row("PE Projection · "+marketLabel(k),projections.map(p=>Number.isFinite(p.estimate)?lineModel.fmt(p.estimate)+" · "+p.date:"—"));
                     if (
                       samples.some((g) =>
                         g.some((x) => Number.isFinite(x.stats[k])),

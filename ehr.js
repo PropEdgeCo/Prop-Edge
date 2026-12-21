@@ -39,7 +39,7 @@ const ehr = (() => {
     return b;
   }
   function selection(p) {
-    const b = action("EHR · Compare", () => inspect(p), "ehrPick");
+    const b = action("PE EHR · Compare", () => inspect(p), "ehrPick");
     b.setAttribute("aria-haspopup", "dialog");
     b.setAttribute(
       "aria-label",
@@ -62,7 +62,11 @@ const ehr = (() => {
       try {
         const result = await slipResearch.projected(p);
         if (!b.isConnected || !Number.isFinite(result.estimate)) return;
-        const label = "EHR · " + lineModel.fmt(result.estimate);
+        const label =
+          "PE Projection · " +
+          lineModel.fmt(result.estimate) +
+          " · PE EHR " +
+          (lineModel.hit(result, p) || "—");
         b.textContent = label;
         b.setAttribute(
           "aria-label",
@@ -87,7 +91,7 @@ const ehr = (() => {
         "Can I see a predicted hit rate?",
         node(
           "small",
-          "EHR — Unavailable for win percentages. EHR estimates a stat before comparing the line. We haven’t validated hit probabilities at sportsbook lines.",
+          "PE EHR — Unavailable. We need more verified pregame lines and results to estimate hit probability. PE Projection is the predicted stat.",
         ),
       ),
       shortcut(league, "How projections are tested →", p.market),
@@ -247,15 +251,510 @@ const ehr = (() => {
     );
     return summary;
   }
-  async function dashboard(league, key) {
+  async function players(league, saved = {}) {
     const token = open("EHR research");
+    const choices = saved.choices || new Map();
+    const active = () => modal.open && serial === token;
+    const tools = node("div", null, "peTools");
+    for (const l of ["NFL", "NBA"]) {
+      const b = action(l, () => players(l), "jump");
+      b.setAttribute("aria-pressed", String(l === league));
+      tools.append(b);
+    }
+    tools.append(action("Accuracy", () => dashboard(league), "jump"));
+    const box = node("div", "Loading upcoming games…");
+    box.setAttribute("role", "status");
+    content.append(tools, box);
+    const nba = league === "NBA",
+      sportKey = league.toLowerCase();
+    const prices = loadBooks().catch(() => null);
+    try {
+      const [board, roster, data] = await Promise.all([
+        localJSON(sportKey + "/board"),
+        localJSON(nba ? "nba/index" : "nfl/roster"),
+        lineModel.load(league),
+      ]);
+      if (!nba)
+        Object.assign(
+          roster,
+          await localJSON("nfl/profiles/index").then(
+            ({ season, retrieved_at }) => ({ season, retrieved_at }),
+          ),
+        );
+      if (!active()) return;
+      const wall = () =>
+        new Date()
+          .toLocaleString("sv-SE", {
+            timeZone: "America/New_York",
+            hour12: false,
+          })
+          .slice(0, 16);
+      const slate = board
+        .filter(
+          ([day, , , a, h, time]) =>
+            a == null && h == null && time && day + " " + time > wall(),
+        )
+        .map(([date, away, home, , , time]) => ({
+          league,
+          date,
+          away,
+          home,
+          time,
+        }))
+        .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+      if (!slate.length) {
+        box.textContent = "No upcoming games with confirmed times.";
+        return;
+      }
+      const control = (name, opts, old) => {
+        const el = node("select", null, "search");
+        el.setAttribute("aria-label", name);
+        for (const [id, text] of opts) el.add(new Option(text, id));
+        if (old && opts.some(([id]) => id === old)) el.value = old;
+        return el;
+      };
+      const selectGame = control(
+        "Matchup",
+        slate.map((g) => [
+          eventLabel(g),
+          g.away + " @ " + g.home + " · " + g.date.slice(5).replace("-", "/"),
+        ]),
+        saved.game,
+      );
+      const find = node("input", null, "search");
+      find.type = "search";
+      find.placeholder = "Find a player";
+      find.value = saved.search || "";
+      find.setAttribute("aria-label", "Find a player");
+      const filters = node("div", null, "peFilters"),
+        feed = node("div", null, "peList");
+      const status = node("small");
+      status.setAttribute("role", "status");
+      const more = disclosure("Team, position & stat", filters);
+      more.open = !!(saved.team || saved.pos || saved.stat);
+      const line = node("div", null, "peSearch");
+      line.append(find, more);
+      box.removeAttribute("role");
+      box.replaceChildren(
+        selectGame,
+        line,
+        status,
+        node(
+          "small",
+          "PE EHR · Hit probability awaits line validation.",
+          "peNote",
+        ),
+        feed,
+      );
+      let revision = 0,
+        page = saved.page || 0;
+      const loaded = new Set();
+      function gameChanged(initial = false) {
+        const g = slate.find((x) => eventLabel(x) === selectGame.value);
+        const teams = [g.away, g.home];
+        const pool = roster.players.filter(
+          (p) =>
+            p.id &&
+            teams.includes(p.last_recorded_team) &&
+            (nba
+              ? p.last_date >= roster.season + "-10-01" && p.records > 0
+              : p.confirmed && p.week === roster.week),
+        );
+        const positions = [
+          ...new Set(pool.map((p) => p.position || "Other")),
+        ].sort();
+        const team = control(
+          "Team",
+          [["", "Both teams"], ...teams.map((t) => [t, t])],
+          initial && saved.team,
+        );
+        const pos = control(
+          "Position",
+          [["", "All positions"], ...positions.map((k) => [k, k])],
+          initial && saved.pos,
+        );
+        const keys = nba
+          ? "points rebounds assists threes points_rebounds_assists points_rebounds points_assists rebounds_assists steals blocks turnovers"
+          : "passing_yards attempts completions passing_tds receiving_yards receptions targets rushing_yards carries rushing_tds receiving_tds passing_rushing_receiving_tds";
+        const markets = [
+          ...new Set([...keys.split(" "), ...Object.keys(data?.markets || {})]),
+        ];
+        const stat = control(
+          "Statistical category",
+          [
+            ["", "Player’s main stat"],
+            ...markets.map((k) => [k, marketLabel(k)]),
+          ],
+          initial && saved.stat,
+        );
+        filters.replaceChildren(team, pos, stat);
+        if (!initial) {
+          page = 0;
+          find.value = "";
+        }
+        const predictions = (data?.rows || []).filter(
+          (r) =>
+            eventLabel(r) === eventLabel(g) &&
+            lineModel.eligible(r, league, data),
+        );
+        const main = (p) =>
+          nba
+            ? "points"
+            : p.position === "QB"
+              ? "attempts"
+              : p.position === "RB"
+                ? "carries"
+                : {
+                    WR: "receiving_yards",
+                    TE: "receptions",
+                    CB: "def_tackles_solo",
+                    S: "def_tackles_solo",
+                    LB: "def_tackles_solo",
+                    DL: "def_sacks",
+                    EDGE: "def_sacks",
+                  }[p.position] || "";
+        const fold = (t) =>
+          t
+            .normalize("NFD")
+            .replace(/\p{M}/gu, "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, "");
+        const state = () => ({
+          choices,
+          game: eventLabel(g),
+          team: team.value,
+          pos: pos.value,
+          stat: stat.value,
+          search: find.value,
+          page,
+        });
+        const redraw = () => {
+          page = 0;
+          draw();
+        };
+        for (const s of [team, pos, stat]) s.onchange = redraw;
+        find.oninput = () => {
+          clearTimeout(expiry);
+          expiry = setTimeout(redraw, 180);
+        };
+        async function draw() {
+          if (!active()) return;
+          const request = ++revision;
+          clearTimeout(expiry);
+          if (g.date + " " + g.time <= wall()) {
+            players(league);
+            return;
+          }
+          const current = () => active() && revision === request;
+          await prices;
+          if (!current()) return;
+          const listed = new Set(propLine.players(g).map((p) => p.player));
+          for (const q of liveBooks())
+            if (matchGame(quoteEvent(q), g)) listed.add(q.player);
+          const candidates = pool.filter(
+            (p) =>
+              (!team.value || p.last_recorded_team === team.value) &&
+              (!pos.value || (p.position || "Other") === pos.value) &&
+              fold(p.name).includes(fold(find.value)),
+          );
+          const rank = (p) =>
+            (predictions.some(
+              (r) =>
+                r.id === p.id &&
+                r.team === p.last_recorded_team &&
+                (!stat.value || r.market === stat.value),
+            )
+              ? 100
+              : 0) +
+            (listed.has(p.id) ? 40 : 0) +
+            (Object.hasOwn(photoYears, p.id) ? 20 : 0) +
+            (main(p) === stat.value && stat.value ? 10 : 0) +
+            (main(p) ? 3 : 0) +
+            (p.status === "ACT" ? 1 : 0);
+          candidates.sort(
+            (a, b) => rank(b) - rank(a) || a.name.localeCompare(b.name),
+          );
+          if (page * 5 >= candidates.length) page = 0;
+          const visible = candidates.slice(page * 5, page * 5 + 5);
+          feed.replaceChildren();
+          status.textContent = visible.length
+            ? "Loading lines…"
+            : "No matching players. Try another filter.";
+          const slots = visible.map((p) => {
+            const item = node("article", null, "peCard"),
+              header = node("div", null, "pePlayer"),
+              name = node("div");
+            if (Object.hasOwn(photoYears, p.id))
+              header.append(portrait(p.id, p.name));
+            name.append(
+              node("strong", p.name),
+              node(
+                "small",
+                [
+                  p.last_recorded_team,
+                  p.position || "Other",
+                  p.last_recorded_team === g.home
+                    ? "vs " + g.away
+                    : "at " + g.home,
+                ].join(" · "),
+              ),
+            );
+            header.append(name);
+            const body = node("div", "Checking records…");
+            item.append(header, body);
+            feed.append(item);
+            return { p, body };
+          });
+          if (!visible.length) return;
+          const pager = node("div", null, "peTools");
+          for (const [step, label] of [
+            [-1, "Previous"],
+            [1, "Next"],
+          ]) {
+            const b = action(
+              label,
+              () => {
+                page += step;
+                draw();
+                modal.scrollTop = 0;
+                selectGame.focus({ preventScroll: true });
+              },
+              "jump",
+            );
+            b.disabled =
+              step < 0 ? page === 0 : (page + 1) * 5 >= candidates.length;
+            pager.append(b);
+          }
+          if (candidates.length > 5) feed.append(pager);
+          const histories = slots.map(({ p }) =>
+            profileHistory(p, league, roster).catch(() => null),
+          );
+
+          const available = new Set(propLine.players(g).map((p) => p.player));
+          const paths = visible
+            .filter((p) => available.has(p.id) && !loaded.has(p.id))
+            .map((p) => league + "/" + p.id);
+          if (paths.length) {
+            await loadBooks(true, true, paths).catch(() => null);
+            for (const path of paths) loaded.add(path.slice(4));
+          }
+          const logs = await Promise.all(histories);
+          if (!current()) return;
+          const offers = liveBooks().filter((q) => matchGame(quoteEvent(q), g));
+          const end = () => {
+            if (current()) {
+              loaded.clear();
+              draw();
+            }
+          };
+          let deadline = Date.now() + 60000;
+          status.textContent =
+            page * 5 +
+            1 +
+            "–" +
+            (page * 5 + visible.length) +
+            " of " +
+            candidates.length +
+            " · " +
+            formatScheduleTime(g.time) +
+            " · " +
+            (nba ? "Last recorded teams" : "Weekly roster");
+          for (const [i, { p, body }] of slots.entries()) {
+            const byPlayer = offers
+              .filter(
+                (q) => q.player === p.id && q.team === p.last_recorded_team,
+              )
+              .sort(
+                (a, b) =>
+                  Number(a.alternate) - Number(b.alternate) ||
+                  Number(b.bookId === "fanduel") -
+                    Number(a.bookId === "fanduel"),
+              );
+            const history = lineModel.history(
+              (logs[i]?.games || []).filter((x) => x.season_type === "REG"),
+              g.date,
+            );
+            const ref = {
+              playerId: league + "-" + p.id,
+              matchup: eventLabel(g),
+            };
+            const choice = predictions.find(
+              (r) =>
+                r.id === p.id && byPlayer.some((q) => q.market === r.market),
+            );
+            const k =
+              stat.value ||
+              choice?.market ||
+              (byPlayer.some((q) => q.market === main(p))
+                ? main(p)
+                : byPlayer[0]?.market) ||
+              predictions.find((r) => r.id === p.id)?.market ||
+              main(p) ||
+              byPlayer[0]?.market;
+            const quotes = byPlayer.filter((q) => q.market === k);
+            const model = k
+              ? lineModel.project(
+                  history,
+                  k,
+                  roster.season + "-08-01",
+                  quotes[0]?.format,
+                  ref,
+                )
+              : { reason: "No matching stat for this role." };
+            const values = history
+              .filter((x) => x.date >= roster.season + "-08-01")
+              .map((x) => x.stats[k])
+              .filter(Number.isFinite);
+            const pick = control(
+              p.name + " sportsbook line",
+              quotes.map((q, i) => [
+                String(i),
+                q.book +
+                  " · " +
+                  pickLabel(q) +
+                  " (" +
+                  priceText(q.price) +
+                  ")" +
+                  (q.alternate ? " · Alt" : ""),
+              ]),
+            );
+            const result = node("div");
+            body.replaceChildren(
+              node("b", k ? marketLabel(k) : "Other", "peMarket"),
+              result,
+            );
+            if (quotes.length) body.append(pick);
+            const foot = node("div", null, "peFoot");
+            body.append(foot);
+            for (const q of quotes)
+              deadline = Math.min(deadline, Date.parse(q.expiresAt));
+            const lookup = JSON.stringify([eventLabel(g), p.id, k]);
+            const signature = (q) =>
+              JSON.stringify([q.bookId, q.side, q.line, q.alternate, q.format]);
+            if (choices.has(lookup)) {
+              const match = quotes.findIndex((q) => signature(q) === choices.get(lookup));
+              if (match < 0 && quotes.length) {
+                pick.prepend(new Option("Line expired · choose again", ""));
+                pick.value = "";
+              } else pick.selectedIndex = match;
+            }
+            pick.onchange = (event) => {
+              const q = quotes[pick.value],
+                valid = q && liveBooks().includes(q);
+              if (q && !valid) {
+                end();
+                return;
+              }
+              if (event && valid) choices.set(lookup, signature(q));
+              const ok = Number.isFinite(model.estimate);
+              const grid = node("div", null, "peValues");
+              for (const [label, value] of [
+                ["PE Projection", ok ? lineModel.fmt(model.estimate) : "—"],
+                ["Book line", q ? pickLabel(q) : "—"],
+                ["PE EHR", lineModel.hit(model, q) || "—"],
+              ]) {
+                const cell = node("div");
+                cell.append(node("small", label), node("b", value));
+                grid.append(cell);
+              }
+              result.replaceChildren(grid);
+              const info = [];
+              if (ok)
+                info.push(
+                  q && q.format !== "binary"
+                    ? lineModel.difference(
+                        model.estimate,
+                        q.line + (q.format === "milestone" ? 0.5 : 0),
+                      )
+                    : "Range " + model.low + "–" + model.high,
+                );
+              else
+                info.push(
+                  !logs[i]
+                    ? "History unavailable."
+                    : !nba &&
+                        designation(p.id, p.last_recorded_team, g)?.status ===
+                          "Out"
+                      ? "Reported out."
+                      : model.reason.replace(/\.$/, ""),
+                );
+              if (values.length)
+                info.push(
+                  "Season avg " +
+                    average(values).toFixed(1) +
+                    " (" +
+                    values.length +
+                    " games)",
+                );
+              if (!q) info.push(quotes.length ? "Selected line unavailable" : "No current book line");
+              result.append(node("small", info.join(" · ")));
+              foot.replaceChildren(
+                action(
+                  "Player chart",
+                  () => {
+                    modal.close();
+                    openRef({
+                      kind: "player",
+                      id: p.id,
+                      league,
+                      name: p.name,
+                      origin: {
+                        game: g,
+                        page: "home",
+                        predictions: state(),
+                        key: k,
+                        quote: q,
+                        pick: q && bookedLeg(q),
+                      },
+                    });
+                  },
+                  "jump",
+                ),
+              );
+              if (q) {
+                const add = action(
+                  "",
+                  () => {
+                    if (!liveBooks().includes(q)) {
+                      end();
+                      return;
+                    }
+                    toggleBookPick(q);
+                    label();
+                  },
+                  "jump",
+                );
+                const label = () => {
+                  const on = legs.some((x) => samePick(x, q));
+                  add.textContent = on ? "Remove pick" : "+ Add pick";
+                  add.setAttribute("aria-pressed", String(on));
+                };
+                label();
+                foot.append(add);
+              }
+            };
+            pick.onchange();
+          }
+          expiry = setTimeout(end, Math.max(200, deadline - Date.now() + 50));
+        }
+        draw();
+      }
+      selectGame.onchange = () => gameChanged();
+      gameChanged(true);
+    } catch {
+      if (active())
+        box.textContent = "Couldn’t load the schedule. Reopen to retry.";
+    }
+  }
+  async function dashboard(league, key) {
+    const token = open("Accuracy");
     const state = node("div", "Loading model results…");
     state.setAttribute("role", "status");
     content.append(
-      node("div", "Compare a player’s projection", "ehrStatus"),
+      node("div", "Projection accuracy", "ehrStatus"),
       node(
         "p",
-        "Pick a player and tap EHR next to a line. Compare the projected stat, past hits and odds. No validated forecasts for hit percentages yet.",
+        "No validated forecasts for hit percentages yet. Historical tests use research thresholds. Book lines are tracked separately.",
       ),
       action(
         "Find a player",
@@ -270,7 +769,10 @@ const ehr = (() => {
     );
     const latest = node("div", "Loading projections…");
     content.insertBefore(latest, state.parentElement);
-    lineModel.load(league).then((data) => {
+    Promise.all([
+      lineModel.load(league),
+      localJSON("ehr-v2/line-study").catch(() => null),
+    ]).then(([data, lines]) => {
       if (token !== serial) return;
       if (!data) {
         latest.textContent = "Projection results unavailable.";
@@ -296,11 +798,25 @@ const ehr = (() => {
           : "attempts";
       menu.onchange = () => {
         const m = data.markets[menu.value];
+        const audit = lines?.[league.toLowerCase()];
+        const sample = audit?.markets?.[menu.value];
         const frozen = data.rows.filter(
           (r) => r.market === menu.value && r.version === lineModel.version,
         );
         const graded = frozen.filter((r) => Number.isFinite(r.error));
         result.replaceChildren(
+          node(
+            "p",
+            audit
+              ? "Sportsbook tracking · " +
+                  (sample?.selections || 0) +
+                  " lines · " +
+                  (sample?.graded || 0) +
+                  " decided · " +
+                  (sample?.pushes || 0) +
+                  " pushes in the recent snapshot window"
+              : "Sportsbook tracking unavailable",
+          ),
           node(
             "strong",
             m.released ? "Experimental projection" : "Projection withheld",
@@ -392,5 +908,5 @@ const ehr = (() => {
         state.textContent = "Model report unavailable. Reopen to retry.";
     }
   }
-  return { selection, shortcut, dashboard };
+  return { selection, shortcut, dashboard, players };
 })();
