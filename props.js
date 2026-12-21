@@ -231,7 +231,7 @@ let researchMode;
 function modeControl(root) {
   researchMode ??=
     readList("mode", (x) => ["Simple", "Advanced"].includes(x))[0] || "Simple";
-  const label = node("label", "Research mode", "mode3");
+  const label = node("label", null, "mode3");
   const select = node("select", null, "search");
   for (const item of ["Simple", "Advanced"]) select.add(new Option(item, item));
   select.value = researchMode;
@@ -243,6 +243,7 @@ function modeControl(root) {
     ))
       panel.open = researchMode === "Advanced";
   };
+  select.setAttribute("aria-label", "Research mode");
   label.append(select);
   return label;
 }
@@ -286,43 +287,77 @@ function renderMarkets(profile, root) {
     );
     return;
   }
-  const priority =
-    profile.league === "NBA"
-      ? ["points", "rebounds", "assists", "threes", "points_rebounds_assists"]
-      : [
-          profile.market,
-          ...(profile.market === "passing_yards"
-            ? ["passing_tds", "completions", "rushing_yards"]
-            : [
-                "receptions",
-                "targets",
-                "carries",
-                "rushing_yards",
-                "receiving_yards",
-              ]),
-        ];
-  const order = [
-    ...new Set([...quotes.map((q) => q.market), ...priority, ...keys]),
-  ].filter((k) => keys.includes(k));
-  const featuredKeys = order
-    .filter(
-      (k) =>
-        quotes.some((q) => q.market === k) ||
-        logs
-          .slice(0, 15)
-          .some((g) => Number.isFinite(g.stats[k]) && g.stats[k] !== 0),
-    )
-    .slice(0, 3);
+  const position = profile.position || "";
+  const priority = commonMarkets(profile.league, position);
+  const order = orderedMarkets(keys, profile.league, position);
+  const priced = new Map();
+  for (const q of quotes) {
+    if (!priced.has(q.market)) priced.set(q.market, []);
+    priced.get(q.market).push(q);
+  }
+  // Historical NFL files include zeroes for unrelated positions. Keep those
+  // metrics searchable without letting them displace a player's main stats.
+  const relevant = k => priced.has(k) || logs.slice(0, 15).some(g =>
+    Number.isFinite(g.stats[k]) && g.stats[k] !== 0);
+  const primary = order.filter(k => priority.includes(k) &&
+    (profile.league === "NBA" || k === priority[0] || relevant(k)));
+  const featuredKeys = primary.length ? primary.slice(0, 5) : order.filter(relevant).slice(0, 5);
   const groups = node("select");
-  fillMarkets(groups, order);
+  fillMarkets(groups, order, profile.league, position, featuredKeys);
   const rows = new Map();
   let opened = null;
+  const filters = profile.propFilters ??= { all: !featuredKeys.length, query: "", picks: new Map() };
   const feature = node("div", null, "featureLinks");
-  root.append(modeControl(root));
-  if (featuredKeys.length) root.append(node("h3", "Featured props"), feature);
+  feature.setAttribute("role", "group");
+  feature.setAttribute("aria-label", "Featured props");
+  const toggle = action("All props", () => {
+    filters.all = !filters.all || !featuredKeys.length;
+    filters.query = "";
+    filter();
+    if (filters.all) search.focus();
+  });
+  const field = node("div", null, "propFinder");
+  let search;
+  const searchable = text => normalize(text).replace(/[^a-z0-9]+/g, " ").trim();
+  function filter() {
+    toggle.setAttribute("aria-expanded", String(filters.all));
+    if (filters.all && !search) {
+      search = node("input", null, "search");
+      search.type = "search";
+      search.placeholder = "Search all props";
+      search.setAttribute("aria-label", "Search all props");
+      search.oninput = () => {
+        filters.query = search.value;
+        filter();
+      };
+      field.append(search);
+    }
+    field.hidden = !filters.all;
+    if (search && search.value !== filters.query) search.value = filters.query;
+    const term = searchable(filters.query);
+    const exact = /^".+"$/.test(filters.query.trim());
+    let count = 0;
+    for (const [key, state] of rows) {
+      const match = exact ? searchable(key) === term || searchable(marketLabel(key)) === term : state.terms.includes(term);
+      const wasHidden = state.card.hidden;
+      state.card.hidden = filters.all ? !match : !featuredKeys.includes(key);
+      if (!state.card.hidden) {
+        count++;
+        if (wasHidden) {
+          for (const button of state.card.querySelectorAll(".ehrPick")) button.preview?.();
+        }
+      }
+      state.header.hidden = true;
+    }
+    for (const state of rows.values()) if (!state.card.hidden) state.header.hidden = false;
+    empty.hidden = count > 0;
+  }
+  const empty = node("p", "No matching props. Try another stat.", "muted");
+  empty.setAttribute("role", "status");
+  root.append(feature, field, empty);
   const head = node("div", null, "marketTitle");
   head.append(
-    node("h3", "All props"),
+    modeControl(root),
     node(
       "small",
       quotes.length
@@ -352,10 +387,7 @@ function renderMarkets(profile, root) {
     "jump refreshLines",
   );
   head.append(refresh);
-  root.append(
-    head,
-    ehr.shortcut(profile.league, "Projection guide →"),
-  );
+  root.append(head);
   const feedStatus = propLine.status(profile.league, d.id);
   const activeMarkets = new Set(
     quotes.filter((q) => Date.parse(q.expiresAt) > now).map((q) => q.market),
@@ -372,11 +404,14 @@ function renderMarkets(profile, root) {
         "",
       ),
     );
-    for (const key of activeMarkets)
+    for (const key of order.filter(k => activeMarkets.has(k)))
       menu.add(new Option(marketLabel(key), key));
     menu.onchange = () => {
       const key = menu.value;
       if (!key) return;
+      filters.all = true;
+      filters.query = "";
+      filter();
       rows.get(key)?.row.scrollIntoView({ block: "center" });
       menu.value = "";
     };
@@ -391,7 +426,7 @@ function renderMarkets(profile, root) {
     root.append(header);
     for (const option of group.children) {
       const key = option.value,
-        offers = quotes.filter((q) => q.market === key);
+        offers = priced.get(key) || [];
       const row = action("", () => expand(key), "propColumns marketRow");
       row.dataset.market = key;
       row.setAttribute("aria-expanded", "false");
@@ -441,7 +476,9 @@ function renderMarkets(profile, root) {
             row.append(cell);
           }
         }
-        if(Number.isFinite(estimate.estimate)) name.append(node("small", "PE Projection "+lineModel.fmt(estimate.estimate),"accent"));
+        if(Number.isFinite(estimate.estimate))
+          name.append(node("small", "PE Projection "+lineModel.fmt(estimate.estimate),"accent"));
+        if (quote) name.append(node("small", "PE EHR " + (lineModel.hit(estimate, quote) || "—")));
         if (!quote) name.append(node("small", "Avg · no line"));
         else if (
           [5, 10, 15].some(
@@ -450,12 +487,22 @@ function renderMarkets(profile, root) {
         )
           name.append(node("small", "All games incl. pushes"));
       }
+      const remembered = filters.picks.get(key);
       const initial =
+        offers.find(q => remembered &&
+          ["event", "player", "market", "format", "bookId", "book", "side", "line", "price"]
+            .every(field => q[field] === remembered[field]) &&
+          selectionKey(q) === selectionKey(remembered)) ||
         offers.find((q) => legs.some((p) => samePick(p, q))) || offers[0];
       paint(initial);
-      const state = { row, offers, paint, preferred: initial };
+      const card = node("div", null, "propTile");
+      const aliases = key === "points_rebounds_assists" ? " PRA" : key === "threes" ? " threes 3PM" : "";
+      const terms = searchable(option.textContent + " " + group.label + aliases +
+        (key.includes("td") ? " touchdowns" : "") + (offers.some(q => q.alternate) ? " alternate lines" : ""));
+      const state = { row, offers, paint, preferred: initial, card, header, terms };
       rows.set(key, state);
-      root.append(row);
+      root.append(card);
+      card.append(row);
       if (offers.length) {
         const compare = action(
           "Compare Books",
@@ -474,6 +521,7 @@ function renderMarkets(profile, root) {
             offers,
             (quote) => {
               state.preferred = quote;
+              filters.picks.set(key, quote);
               paint(quote);
               if (opened === key) {
                 const ref = root.querySelector(".marketDetail select");
@@ -483,7 +531,7 @@ function renderMarkets(profile, root) {
             },
             initial,
           );
-          root.append(buttons);
+          card.append(buttons);
           state.buttons = buttons;
         }
         const alternate = [
@@ -524,20 +572,28 @@ function renderMarkets(profile, root) {
               pool[0];
             if (!quote) return;
             state.preferred = quote;
+            filters.picks.set(key, quote);
             paint(quote);
             row.referenceOffer = quote;
             expand(key, true);
           };
-          root.append(menu);
+          card.append(menu);
         }
-        root.append(compare);
+        card.append(compare);
       }
     }
   }
   updateBookButtons();
   function expand(key, shortcut = false) {
     const { row, offers, paint } = rows.get(key);
+    if (rows.get(key).card.hidden) {
+      filters.all = true;
+      filters.query = "";
+      filter();
+    }
     const same = opened === key;
+    for (const chip of feature.querySelectorAll("[data-stat]"))
+      chip.setAttribute("aria-pressed", String(chip.dataset.stat === key && (!same || shortcut)));
     if (opened) {
       const old = rows.get(opened);
       old.row.setAttribute("aria-expanded", "false");
@@ -561,6 +617,7 @@ function renderMarkets(profile, root) {
         if (quote) {
           const state = rows.get(key);
           state.preferred = quote;
+          filters.picks.set(key, quote);
           state.buttons?.showQuote(quote);
         }
       },
@@ -569,8 +626,27 @@ function renderMarkets(profile, root) {
     delete row.referenceOffer;
     row.scrollIntoView({ block: "start" });
   }
-  for (const key of featuredKeys)
-    feature.append(action(marketLabel(key), () => expand(key, true)));
+  const short = {
+    points_rebounds_assists: "PRA", threes: "3PM", passing_yards: "Pass yds",
+    rushing_yards: "Rush yds", receiving_yards: "Rec yds", receptions: "Catches",
+    receiving_tds: "Rec TDs", def_tackles_solo: "Tackles", def_tackle_assists: "Assists",
+  };
+  for (const key of featuredKeys) {
+    const label = marketLabel(key);
+    const chip = action(short[key] || label, () => {
+      filters.query = "";
+      filter();
+      expand(key, true);
+    });
+    chip.dataset.stat = key;
+    chip.setAttribute("aria-pressed", "false");
+    if (short[key]) chip.setAttribute("aria-label", short[key] + " · " + label);
+    feature.append(chip);
+  }
+  root.append(ehr.shortcut(profile.league, "Projection guide →"));
+  feature.append(toggle);
+  filter();
+
 }
 function quoteLabel(q) {
   return (

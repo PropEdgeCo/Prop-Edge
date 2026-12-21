@@ -18,6 +18,7 @@ const median = fn => results.map(fn).sort((a,b)=>a-b)[1];
 const lines = [
   "### Local mobile Lighthouse medians",
   "Performance " + Math.round(median(r=>r.categories.performance.score)*100) + "/100",
+  "Accessibility " + Math.round(median(r=>r.categories.accessibility.score)*100) + "/100",
   ...["largest-contentful-paint","total-blocking-time","cumulative-layout-shift"].map(k=>
     k + " " + median(r=>r.audits[k].numericValue).toFixed(3) + (k==="cumulative-layout-shift"?"":" ms"))
 ];

@@ -3579,3 +3579,248 @@ body:not([data-league="NFL"]) #tdDaily {display:none}
 @media (min-width: 720px) {
   #home #gamePreview:empty { min-height: 110px; }
 }
+
+/* Game-first home. Matchup details and prop entry are separate tap targets. */
+body { background: #090b0e; }
+#home .report {margin:18px 0 0; background:none; border:0; border-radius:0; box-shadow:none; overflow:visible}
+#home .report:after, #home .report:before, #gamePreview small:after {display:none}
+#home .heroCopy {padding:0;width:100%;max-width:none;gap:6px}
+#home .report h1 {font-size:clamp(32px,7vw,44px);font-style:normal;letter-spacing:-.02em}
+#home .report h1 em {color:#ffd17a;font-style:normal;background:none;-webkit-text-fill-color:currentColor}
+#home .report .btn {border:1px solid #4f442f;background:#201c15;color:#ffdb96;box-shadow:none;font-size:13px;gap:12px;border-radius:12px}
+#home .trendsHead {margin:14px 0 7px;min-height:38px}
+#home .trendsHead h2 {font:750 16px/1.4 var(--face);text-transform:none;letter-spacing:-.02em}
+#home .jump {min-height:44px}
+#home #gamePreview {display:grid;grid-template-columns:1fr;gap:8px;margin:0 0 16px;padding:0}
+#home #gamePreview:empty {min-height:360px}
+#gamePreview .fixture {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;background:#14171d;border:1px solid #2a2d33;border-radius:14px;padding:0 12px 0 0}
+#gamePreview .previewGame {background:none;box-shadow:none;border:0;min-height:82px;padding:11px 10px;display:grid;align-items:center;grid-template-columns:82px minmax(0,1fr);gap:4px 10px;text-align:left}
+#gamePreview .previewGame small,#gamePreview .previewGame .gameTime {grid-column:1;white-space:nowrap;margin:0;letter-spacing:0;font:700 11px/1.45 var(--face)}
+#gamePreview .previewGame small {grid-row:1;color:#c2c6ce;align-self:end}
+#gamePreview .previewGame .gameTime {grid-row:2;align-self:start;color:#fafafa}
+#gamePreview .previewGame strong {grid-column:2;grid-row:1;gap:8px;margin:0;color:#fafafb;font:750 14px/1.25 var(--face);overflow-wrap:anywhere}
+#gamePreview .previewGame strong+strong {grid-row:2}
+#gamePreview .previewGame .clubCode {min-width:31px;border:0;border-radius:5px;font:700 14px/1.15 var(--display);background:#292c34;color:#d7dbe2}
+#gamePreview .previewProps {background:#ffd17a;color:#191409;min-height:44px;font:800 13px var(--face);padding:0 12px;border:0;border-radius:11px;box-shadow:none}
+#gamePreview .fixture:focus-within {border-color:#ffdc94}
+#home #ehrHome,#home #tdDaily {background:#14171d;border-color:#34373e;border-radius:13px}
+#home #ehrHome {padding:14px 16px}
+#home #ehrHome strong {font:700 23px var(--display)}
+#home #pulse .pulseCard {background:#14171d;border:1px solid #2a2d33;border-radius:14px;box-shadow:none}
+.tabs .tab.active {background:#ffd17a;color:#16120a;box-shadow:none}
+@media(max-width:369px){
+  #gamePreview .fixture {padding-right:7px}
+  #gamePreview .previewGame {grid-template-columns:72px minmax(0,1fr);padding-inline:7px;gap:6px}
+  #gamePreview .previewGame strong {font-size:13px;gap:4px}
+  #gamePreview .previewGame .clubCode {display:none}
+  #gamePreview .previewProps {padding:0 9px}
+  #home .report .btn {padding:8px 11px}
+}
+@media(min-width:760px){
+  #home #gamePreview {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  #home #gamePreview:empty {min-height:192px}
+  #gamePreview .previewGame {padding:14px;gap:6px 12px}
+  #gamePreview .previewGame strong {font-size:16px}
+  #gamePreview .fixture {padding-right:16px}
+  #home .report {margin-top:22px}
+}
+@media(hover:hover){
+  #gamePreview .fixture:hover {border-color:#8e7447}
+  #gamePreview .previewProps:hover {background:#ffe0a6}
+}
+/* One compact preview on research screens and in the builder. */
+#toggleSlip {
+  background: var(--lime);
+  color: #161207;
+  border-radius: 14px;
+  min-height: 44px;
+  padding: 10px 16px;
+  font-size: 14px;
+}
+.slipControls:not([hidden]) {
+  display: flex;
+  position: sticky;
+  top: 70px;
+  z-index: 8;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+.slipControls #reviewPicks:not([hidden]) {
+  position: static;
+  min-height: 44px;
+  padding: 8px 6px;
+  margin: 0;
+  font-size: 14px;
+  flex: 1;
+}
+#previewSlip, .slipHeader .jump {
+  min-height: 44px;
+  min-width: 60px;
+  color: var(--lime);
+  background: #1b1c20;
+  border: 1px solid #494a50;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+#parlay.reviewMode .slipControls {display:none}
+html:has(#miniSlip[open]) {overflow:hidden}
+#miniSlip::backdrop {background:#030406a8}
+#miniSlip[open] {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 440px);
+  max-width: 100%;
+  max-height: 83dvh;
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+  background: #131418;
+  color: #f7f7fa;
+  border: 1px solid #42444c;
+  border-radius: 20px 20px 0 0;
+  overscroll-behavior: contain;
+}
+.slipHeader {display:flex; align-items:center; justify-content:space-between; gap:8px}
+.slipHeader h2 {font-size:21px; margin:0}
+#miniLegs {overflow-y:auto; overscroll-behavior:contain; min-height:0}
+#miniLegs .leginfo {min-width:0}
+#miniLegs .remove {flex-shrink:0}
+#miniSlip .btn {min-height:44px; flex-shrink:0; margin:0}
+@media (min-width: 760px) {
+  #miniSlip[open] {inset: 0 18px 0 auto; margin:auto 0; border-radius:20px}
+}
+/* Keep profile controls reachable as the game chart expands. */
+#profileBody .featureLinks {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--bg);
+  margin: 0 0 8px;
+  padding: 8px 0;
+  gap: 5px;
+}
+@media (min-width:951px) {
+  #profileBody .featureLinks { top: 80px; }
+}
+#profileBody .featureLinks button {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding: 6px 9px;
+  font-size: 13px;
+  background: #17191e;
+  border: 1px solid #373941;
+  border-radius: 9px;
+  color: #ececf2;
+}
+#profileBody .featureLinks [aria-expanded] {
+  color: var(--lime);
+  border-color: #97763f;
+}
+#profileBody .featureLinks [aria-expanded=true],
+#profileBody .featureLinks [aria-pressed=true] {
+  color: #17120a;
+  background: var(--lime);
+}
+#profileBody .propFinder {margin-bottom:8px}
+#profileBody .propTile[hidden],
+#profileBody .groupLabel[hidden] {display:none}
+#profileBody .propTile {
+  margin: 5px 0;
+  padding: 0 5px;
+  border-radius: 12px;
+  background: #121418;
+  border: 1px solid #ffffff15;
+}
+#profileBody .propTile .marketRow {
+  padding: 10px 5px;
+  border: none;
+  scroll-margin-top: 112px;
+}
+#profileBody .propTile .accent { color: var(--lime); font-weight: 700; }
+#profileBody .propTile .compareAction { margin: 4px 2px; min-height: 36px; }
+@media (max-width:520px) {
+  #profileBody .featureLinks button { flex: 1 1 28%; padding-inline: 4px; font-size:12px; }
+}
+
+/* Matchup research. Only the active market's prices and history are mounted. */
+.bookLab .marketRail {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 4px 0;
+  background: #101116;
+}
+@media (min-width:951px) {
+  .bookLab .marketRail {top: 80px;}
+}
+#parlay:has(#reviewPicks:not([hidden])) .marketRail {top: 122px;}
+:is(#lineLab,#builderLab) .marketRail .guidedStats {
+  display: flex;
+  position: relative;
+  gap: 5px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 5px;
+  scroll-padding-inline: 6px;
+}
+:is(#lineLab,#builderLab) .marketRail :is(.guidedStat,.browseMarkets) {
+  flex: none;
+  min-height: 44px;
+  padding: 6px 11px;
+  border: 1px solid #3d4049;
+  border-radius: 9px;
+  color: #f0f0f3;
+  background: #191b21;
+  font: 700 13px var(--face);
+  cursor: pointer;
+}
+:is(#lineLab,#builderLab) .marketRail button[aria-pressed=true],
+:is(#lineLab,#builderLab) .marketRail button[aria-expanded=true] {
+  color: #141210;
+  border-color: var(--lime);
+  background: var(--lime);
+}
+:is(#lineLab,#builderLab) .marketRail .browseMarkets:not([aria-expanded=true]) {color:var(--lime);border-color:#8c7146;}
+.marketBrowse {grid-column: 1/-1; min-width: 0; padding: 4px;}
+.marketBrowse .search {width: 100%; min-height: 44px; font-size:16px; margin:0;}
+.marketMatches {display:flex; flex-wrap:wrap; gap:6px; padding:6px; max-height:min(32vh,245px); overflow-y:auto;}
+.marketMatches button {max-width:100%;overflow-wrap:anywhere;}
+#builderLab .propTeamGroup > h3 {display:none;}
+#builderLab .propPlayerGroup > .tapHead > div {flex:1;min-width:0;}
+#builderLab .propPlayerGroup .portrait {width:38px; height:38px; border-radius:50%; object-fit:cover;}
+#builderLab .propPlayerGroup .jump {min-height:44px;}
+#builderLab .gameMarket .marketRecent {font-size:12px;font-variant-numeric:tabular-nums;color:#d2d4de;}
+#builderLab .gameMarket .tapLines .search {margin:5px 0; min-height:44px; font-size:16px;}
+#builderLab .gameMarket .tapOffer[aria-pressed=true] {background:var(--lime);color:#15110a;}
+#builderLab .gameMarket .tapOffer {scroll-margin-block: 185px 90px;}
+#builderLab.gameSelected .commonProps:has(.fdFilter) {grid-template-columns:repeat(2,minmax(0,1fr));}
+#builderLab.gameSelected .commonProps:has(.fdFilter) > :is(small,select[aria-label="Select stat"]) {grid-column:1/-1;}
+@media(min-width:680px) {
+  #builderLab.gameSelected .commonProps {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+
+/* One line for the display preference and the price status. */
+#profileBody .marketTitle {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;margin:0 0 6px}
+#profileBody .mode3 {margin:0}
+#profileBody .mode3 select {max-width:114px;margin:0;padding:6px}
+#profileBody .marketTitle small {font:600 12px/1.35 var(--face);color:#bdc3cd;text-align:left}
+#profileBody .refreshLines {min-height:44px}
+#profileBody .featureLinks {margin-bottom:0}
+#profileBody .featureLinks button {min-height:44px}
+#profile #profileTabs {margin:0 0 4px}
+#profile #profileHero {padding:4px 0;margin:4px 0 0}
+#profile #profileHero p {margin:2px 0 5px}
+#profile #profileBody {padding-top:0}
+#profile #profileBody .featureLinks {padding:4px 0;margin-top:0}
+#profile #profileReports {margin:0}
+#profile #profileReports summary {min-height:44px;padding:9px 0}

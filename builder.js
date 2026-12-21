@@ -183,6 +183,7 @@ const builderRoster = (() => {
     s.team = id;
     s.fanOnly = false;
     s.choice = "none";
+    s.activeKey = "";
     s.category = "";
     s.query = "";
     s.unit = s.position = "";
@@ -210,6 +211,71 @@ const builderRoster = (() => {
     }
     return row;
   }
+  function role(q) {
+    const meta = rosters.get(q.league || "NFL")?.get(q.team + ":" + q.player);
+    return positions(meta, q.league || "NFL")[0];
+  }
+
+  // Stick to the entire panel, rather than the short-lived filter form.
+  function shortcuts(panel, keys, market, position, redraw) {
+    if (!keys.length) return;
+    const tray = node("div", null, "marketRail");
+    const chips = node("div", null, "guidedStats");
+    chips.setAttribute("role", "group");
+    chips.setAttribute("aria-label", "Quick markets");
+    const common = new Set(commonMarkets(sport, position));
+    const priority = keys.filter(k => common.has(k));
+    const featured = keys.length <= 5 ? keys : priority.length ? priority : keys.slice(0, 3);
+    function select(key) {
+      market.value = key;
+      redraw();
+      const active = panel.querySelector('.guidedStat[aria-pressed="true"]');
+      active?.focus({preventScroll: true});
+      if (active) active.parentElement.scrollLeft = Math.max(0, active.offsetLeft - 8);
+    }
+    const add = (key, list) => {
+      const b = action(marketLabel(key), () => select(key), "guidedStat");
+      b.dataset.builderMarket = key;
+      b.setAttribute("aria-pressed", String(key === market.value));
+      list.append(b);
+    };
+    for (const key of featured) add(key, chips);
+    if (market.value && !featured.includes(market.value)) add(market.value, chips);
+    const more = action("All props", () => {
+      const current = tray.querySelector(".marketBrowse");
+      if (current) {
+        current.remove();
+        more.setAttribute("aria-expanded", "false");
+        more.focus({preventScroll:true});
+        return;
+      }
+      const browse = node("div", null, "marketBrowse");
+      const search = node("input", null, "search");
+      search.type = "search";
+      search.placeholder = "Search props";
+      search.setAttribute("aria-label", "Search available props");
+      const matches = node("div", null, "marketMatches");
+      search.oninput = () => {
+        const term = search.value.trim().toLowerCase();
+        matches.replaceChildren();
+        for (const k of keys)
+          if ((marketLabel(k) + " " + k.split("_").join(" ") +
+            (k === "points_rebounds_assists" ? " PRA" : "")).toLowerCase().includes(term)) add(k, matches);
+        if (!matches.childElementCount) matches.append(node("small", "No matching props."));
+      };
+      search.oninput();
+      browse.onkeydown = (e) => {
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); more.click(); }
+      };
+      more.setAttribute("aria-expanded", "true");
+      browse.append(search, matches);
+      tray.append(browse);
+      search.focus({preventScroll:true});
+    }, "browseMarkets");
+    more.setAttribute("aria-expanded", "false");
+    tray.append(chips, more);
+    panel.querySelector(".bookRows").before(tray);
+  }
   function draw({
     panel,
     quick,
@@ -220,7 +286,6 @@ const builderRoster = (() => {
     market,
     filters,
     options,
-    restoring,
   }) {
     const s = current(game);
     filters.hidden = true;
@@ -250,7 +315,7 @@ const builderRoster = (() => {
       const chip = document.activeElement?.classList.contains("guidedStat");
       drawBooks(panel, liveBooks());
       if (chip)
-        quick.querySelector('.guidedStat[aria-pressed="true"]')?.focus();
+        panel.querySelector('.guidedStat[aria-pressed="true"]')?.focus({preventScroll:true});
       else if (label)
         [...quick.querySelectorAll("select")]
           .find((el) => el.getAttribute("aria-label") === label)
@@ -258,6 +323,7 @@ const builderRoster = (() => {
     }
     function choose(id, retry = false) {
       s.choice = id || "none";
+      s.activeKey = "";
       s.fanOnly = false;
       s.category = "";
       market.value = "";
@@ -393,6 +459,7 @@ const builderRoster = (() => {
     back.setAttribute("aria-expanded", "true");
     quick.prepend(back);
     offers = selected.lines;
+    const position = positions(selected.meta, sport)[0];
     const feed = propLine.status(sport, selected.player);
     if (feed) quick.append(node("small", feed));
     if (!offers.length) {
@@ -420,7 +487,7 @@ const builderRoster = (() => {
         "FanDuel · " + fdCount + (fdCount === 1 ? " market" : " markets"),
         () => {
           s.fanOnly = !s.fanOnly;
-          s.category = market.value = "";
+          s.category = s.activeKey = market.value = "";
           redraw();
           quick.querySelector(".fdFilter")?.focus({ preventScroll: true });
         },
@@ -431,8 +498,8 @@ const builderRoster = (() => {
       if (s.fanOnly) offers = fd;
     }
     const categories = [
-      ...new Set(offers.map((q) => category(q.market, sport))),
-    ].sort();
+      ...new Set(orderedMarkets(offers.map(q => q.market), sport, position).map(k => category(k, sport))),
+    ];
     if (offers.some((q) => q.alternate)) categories.push("Alternate lines");
     if (!categories.includes(s.category)) s.category = "";
     if (categories.length > 1)
@@ -444,7 +511,7 @@ const builderRoster = (() => {
           s.category,
           (k) => {
             s.category = k;
-            market.value = "";
+            s.activeKey = market.value = "";
             redraw();
           },
         ),
@@ -455,41 +522,23 @@ const builderRoster = (() => {
           ? q.alternate
           : category(q.market, sport) === s.category,
       );
-    const keys = [...new Set(offers.map((q) => q.market))].sort();
+    const keys = orderedMarkets(offers.map(q => q.market), sport, position);
+    const requested = s.activeKey;
     options(market, keys, "All available stats");
-    if (keys.length === 1) market.value = keys[0];
-    else if (panel.dataset.autoMarket === "true" && restoring)
-      market.value = "";
-    panel.dataset.autoMarket = String(keys.length === 1);
+    const live = new Set(offers.filter(q => Date.parse(q.expiresAt) > now).map(q => q.market));
+    const liveKey = keys.find(key => live.has(key));
+    market.value = keys.includes(requested) ? requested : liveKey || keys[0] || "";
     const statMenu = menu("Select stat", "Choose a stat", [], "", (key) => {
-      market.value = key;
+      s.activeKey = key;
       redraw();
     });
-    quick.append(statMenu);
-    for (const name of categories) {
-      const groupKeys = keys.filter((k) => category(k, sport) === name);
-      if (!groupKeys.length) continue;
-      const section = node("optgroup");
-      section.label = name;
-      statMenu.append(section);
-      const chips = node("div", null, "guidedStats");
-      for (const key of groupKeys) {
-        section.append(new Option(marketLabel(key), key));
-        const chip = action(
-          marketLabel(key),
-          () => {
-            market.value = key;
-            redraw();
-          },
-          "guidedStat",
-        );
-        chip.setAttribute("aria-pressed", String(key === market.value));
-        chips.append(chip);
-      }
-      if (keys.length <= 6 || s.category)
-        quick.append(node("small", name), chips);
-    }
+    fillMarkets(statMenu, keys, sport, position);
     statMenu.value = market.value;
+    quick.append(statMenu);
+    shortcuts(panel, keys, market, position, () => {
+      s.activeKey = market.value;
+      redraw();
+    });
     if (categories.includes("Individual defense"))
       quick.append(
         node("small", "Player defense only · Team D/ST unavailable"),
@@ -502,6 +551,8 @@ const builderRoster = (() => {
   }
   return {
     remember,
+    shortcuts,
+    role,
     teams,
     draw,
     current,

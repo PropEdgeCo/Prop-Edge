@@ -418,6 +418,10 @@ const slipResearch = (() => {
   }
   return {
     bookRate,
+    async recentValues(p) {
+      return prior((await read(p)).games, p).slice(0, 5)
+        .map(g => g.stats[p.market]).filter(Number.isFinite);
+    },
     projected,
     prepare,
     breakdown,

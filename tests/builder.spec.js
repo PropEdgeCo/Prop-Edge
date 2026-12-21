@@ -419,3 +419,48 @@ for (const league of ["NFL", "NBA"])
       expect(totals[0]).toBe(totals[1]);
     },
   );
+
+for (const league of ["NFL", "NBA"]) {
+  test(league + " common props stay first across shuffled feeds and alternate research", async ({ page }) => {
+    const nba = league === "NBA";
+    const priority = nba
+      ? ["points", "rebounds", "assists", "points_rebounds_assists", "threes"]
+      : ["passing_yards", "rushing_yards", "passing_tds", "completions", "attempts"];
+    const secondary = nba ? "points_q1" : "passing_yards_q1";
+    await board(page, league);
+    await page.evaluate(({ priority, secondary }) => {
+      const base = bookEvent.offers[0];
+      for (const market of [...priority, secondary])
+        if (!bookEvent.offers.some(q => q.market === market))
+          bookEvent.offers.push({ ...base, market });
+      bookEvent.offers.reverse();
+      drawBooks(document.querySelector("#builderLab"), liveBooks());
+    }, { priority, secondary });
+
+    const lab = page.locator("#builderLab");
+    await lab.locator(".guidedPlayer").filter({ hasText: /Allen|Luka/ }).click();
+    const stat = lab.getByLabel("Select stat");
+    const line = lab.getByLabel(/^Line for /);
+    await expect(stat).toHaveValue(priority[0]);
+    const chips = lab.locator(".guidedStats .guidedStat");
+    expect(await chips.evaluateAll(buttons => buttons.slice(0, 5).map(b => b.dataset.builderMarket))).toEqual(priority);
+    await line.selectOption("21.5");
+    await lab.getByRole("button", {name:"All props", exact:true}).click();
+    const search = lab.getByLabel("Search available props");
+    await search.fill("Q1");
+    await lab.locator('.marketMatches [data-builder-market="' + secondary + '"]').click();
+    await expect(stat).toHaveValue(secondary);
+    await chips.first().click();
+    await expect(line).toHaveValue("21.5");
+    await expect(page.locator("#slipSize")).toHaveText("0");
+    await lab.locator(".tapOffer").click();
+    await page.evaluate(() => {
+      bookEvent.offers.reverse();
+      refreshBooks();
+    });
+    await expect(stat).toHaveValue(priority[0]);
+    await expect(line).toHaveValue("21.5");
+    await expect(lab.locator(".tapOffer")).toHaveAttribute("aria-pressed", "true");
+    expect(await page.evaluate(() => legs.map(p => [p.market,p.side,p.line]))).toEqual([[priority[0], "Over", 21.5]]);
+  });
+}

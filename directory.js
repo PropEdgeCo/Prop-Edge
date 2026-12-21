@@ -299,7 +299,7 @@ function nbaGameLogs(index,logs) {
 // Share only concurrent directory reads. Each consumer mutates its own copy.
 const indexReads = new Map(), historyDates = new Map();
 async function localJSON(path) {
-  if (!["nba/index","nfl/roster","nfl/profiles/index"].includes(path) || !globalThis.structuredClone)
+  if (!globalThis.structuredClone || !/^(?:nba|nfl)\//.test(path))
     return fetchLocal(path);
   if(!indexReads.has(path))
     indexReads.set(path, fetchLocal(path).finally(()=>indexReads.delete(path)));
@@ -971,7 +971,10 @@ switchTab = function (t) {
 };
 
 const gameDays = {};
+let buildDay, boardRevision = 0;
 async function renderBoard() {
+  const revision = ++boardRevision;
+  buildDay = null;
   const league = sport,
     board = $("seasonBoard");
   board.hidden = !["NBA", "NFL"].includes(league);
@@ -980,7 +983,7 @@ async function renderBoard() {
   board.textContent = "Loading schedule…";
   try {
     const games = await localJSON(league.toLowerCase() + "/board");
-    if (league !== sport) return;
+    if (league !== sport || revision !== boardRevision) return;
     games.sort((a, b) => a[0].localeCompare(b[0]) ||
       String(a[5] || "99:99").localeCompare(String(b[5] || "99:99")));
     slates.set(league, games);
@@ -1020,14 +1023,14 @@ async function renderBoard() {
     const upcoming = games.filter(
       ([date, , , a, h]) => date >= today && a === null && h === null,
     );
-    const preview = $("gamePreview");
+    const preview = document.createDocumentFragment();
     for (const [date, away, home] of upcoming.slice(0, 4)) {
       const tile = action(
         "",
         () => {
-          switchTab("games");
           days.value = date;
-          days.onchange();
+          if (!buildDay) days.onchange();
+          switchTab("games");
         },
         "previewGame",
       );
@@ -1050,9 +1053,23 @@ async function renderBoard() {
         tile.append(line);
       }
       tile.setAttribute("aria-description", (teamNames[away] || away) + " at " + (teamNames[home] || home) + " · " + date);
-      preview.append(tile);
+      const game = {league, date, away, home};
+      const props = action("Props", () => {
+        const returning = matchGame(chosenGame, game);
+        switchTab("parlay");
+        if (!returning) selectMatch(game);
+        else {
+          $("parlay").classList.remove("reviewMode");
+          $("parlayGames").scrollIntoView({block:"start"});
+        }
+      }, "previewProps");
+      props.setAttribute("aria-label", "Props for " + teamInfo(away).name + " at " + teamInfo(home).name + " on " + date);
+      const fixture = node("div", null, "fixture");
+      fixture.append(tile,props);
+      preview.append(fixture);
     }
     if (!upcoming.length) preview.textContent = "No upcoming games listed.";
+    $("gamePreview").replaceChildren(preview);
     days.onchange = () => {
       gameDays[league] = days.value;
       list.replaceChildren();
@@ -1127,8 +1144,14 @@ async function renderBoard() {
       (league === "NBA" ? "Eoin A Moore / Kaggle" : "nflverse") +
       " · historical scores";
     board.replaceChildren(controls, list, source);
-    days.onchange();
+    // Construct the date's matchup tables only when Games is first opened.
+    buildDay = () => {
+      buildDay = null;
+      days.onchange();
+    };
+    if ($("games").classList.contains("active")) buildDay();
   } catch {
+    if (revision !== boardRevision) return;
     if (league === sport) {
       slates.set(league, []);
       drawSchedule();
@@ -1152,7 +1175,7 @@ function setPage(page) {
     updateReports();
     checkReports();
   }
-  if (page === "games") { updateGameTracker(); showCoverage(); }
+  if (page === "games") { buildDay?.(); updateGameTracker(); showCoverage(); }
   if (page === "projections") { openLabResearch(); drawLabQuotes(); loadBooks(); }
   if (page === "parlay" || page === "profile") checkLineRevision();
   if (page === "parlay") {

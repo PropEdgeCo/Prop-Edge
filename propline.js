@@ -459,7 +459,7 @@ async function loadLabPlayer(league, id, market, quote) {
     const select = node("select", null, "search"),
       summary = node("div");
     select.setAttribute("aria-label", "Research stat");
-    fillMarkets(select, keys);
+    fillMarkets(select, keys, league, player.position || "");
     if (keys.includes(market)) select.value = market;
     report.replaceChildren(node("strong", player.name), select, summary);
     select.onchange = () => {
@@ -527,6 +527,9 @@ function drawLabQuotes() {
     box.textContent = "No current sportsbook lines.";
     return;
   }
+  const order = orderedMarkets(offers.map(q => q.market), sport);
+  const rank = new Map(order.map((key, index) => [key, index]));
+  offers.sort((a,b) => rank.get(a.market) - rank.get(b.market) || Number(!!a.alternate) - Number(!!b.alternate));
   const pick = node("select", null, "search");
   pick.setAttribute("aria-label", "Sportsbook reference line");
   pick.add(new Option("Use a sportsbook line for comparison", ""));
