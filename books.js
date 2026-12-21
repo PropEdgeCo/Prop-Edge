@@ -328,6 +328,9 @@ function setupLab(panel) {
   };
   drawBooks(panel, liveBooks());
 }
+function groupKey(q) {
+  return JSON.stringify([q.league || "NFL", q.event, q.team, q.player, q.market]);
+}
 function drawBooks(panel, offers, restoring = false) {
   const builder = panel.id === "builderLab";
   if (!builder) {
@@ -358,6 +361,7 @@ function drawBooks(panel, offers, restoring = false) {
     }
   }
   list.replaceChildren();
+  panel.querySelector(".marketRail")?.remove();
   const quick = panel.querySelector(".commonProps");
   quick.replaceChildren();
   filters.hidden = !offers.length;
@@ -403,8 +407,7 @@ function drawBooks(panel, offers, restoring = false) {
   }
   function options(el, labels, first) {
     const before = el.value;
-    const choices = [...new Set(labels)]
-      .sort()
+    const choices = (el === market ? orderedMarkets(labels, sport) : [...new Set(labels)].sort())
       .map((k) => new Option(el === market ? marketLabel(k) : k, k));
     if (first) choices.unshift(new Option(first, ""));
     el.replaceChildren(...choices);
@@ -433,13 +436,13 @@ function drawBooks(panel, offers, restoring = false) {
     offers.map((q) => q.book),
     "All books",
   );
-  options(
-    market,
-    offers.map((q) => q.market),
-    "All props",
-  );
+  if (!builder) {
+    const keys = orderedMarkets(offers.map(q => q.market), sport);
+    options(market, keys, "All props");
+    builderRoster.shortcuts(panel, keys, market, "", () => drawBooks(panel, liveBooks()));
+  }
   if (builder && chosenGame) {
-    offers = builderRoster.draw({panel, quick, list, offers, extra, game: chosenGame, market, filters, options, restoring});
+    offers = builderRoster.draw({panel, quick, list, offers, extra, game: chosenGame, market, filters, options});
     if (!offers) return;
   }
   const findQuote = playerFinder(input.value);
@@ -452,13 +455,25 @@ function drawBooks(panel, offers, restoring = false) {
       !findQuote({ name: q.playerName, last_recorded_team: q.team })
     )
       continue;
-    const key = q.event + ":" + q.player + ":" + q.market;
+    const key = groupKey(q);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(q);
   }
   if (!groups.size) list.append(node("p", "No matching lines."));
   const teamSections = new Map(), playerSections = new Map();
   const orderedGroups = [...groups.values()];
+  if (!builder) {
+    const priority = new Map();
+    const ranks = new Map();
+    for (const [q] of orderedGroups) {
+      const id = q.team + ":" + q.player;
+      if (!priority.has(id)) priority.set(id, commonMarkets(sport, builderRoster.role(q)));
+      const rank = priority.get(id).indexOf(q.market);
+      ranks.set(q, rank < 0 ? 99 : rank);
+    }
+    orderedGroups.sort(([a], [b]) => ranks.get(a) - ranks.get(b) ||
+      a.market.localeCompare(b.market) || a.playerName.localeCompare(b.playerName));
+  }
   if (builder && chosenGame) orderedGroups.sort((a, b) =>
     [chosenGame.away, chosenGame.home].indexOf(a[0].team) - [chosenGame.away, chosenGame.home].indexOf(b[0].team) || a[0].playerName.localeCompare(b[0].playerName));
   for (const qs of orderedGroups) {
@@ -474,7 +489,10 @@ function drawBooks(panel, offers, restoring = false) {
     if (builder && chosenGame) {
       const entry = node("article", null, "gameMarket");
       const heading = node("div", null, "tapHead");
+      const view = builderRoster.current(chosenGame);
+      const saved = view.lines?.get(groupKey(first));
       let current =
+        (saved && qs.find(q => samePick(saved, q))) ||
         qs.find((q) => legs.some((p) => samePick(p, q))) ||
         qs.find(q => !q.alternate && q.bookId === "fanduel" && Date.parse(q.expiresAt)>Date.now()) ||
         qs.find(q => !q.alternate && Date.parse(q.expiresAt)>Date.now()) ||
@@ -483,7 +501,25 @@ function drawBooks(panel, offers, restoring = false) {
         qs.find((q) => !q.alternate) ||
         first;
       heading.append(node("strong", marketLabel(first.market) + (warning ? " · " + warning.status : "")));
-      entry.append(heading, tapLines(qs, q => { current = q; }, current, true));
+      const recent = node("small", "Last 5 avg · —", "marketRecent");
+      heading.append(recent);
+      entry.append(heading, tapLines(qs, q => {
+        current = q;
+        view.activeKey = q.market;
+        view.lines ??= new Map();
+        view.lines.set(groupKey(q), bookedLeg(q));
+      }, current, true));
+      requestAnimationFrame(async () => {
+        if (!recent.isConnected || !recent.offsetWidth || first.format === "binary") return;
+        try {
+          const values = await slipResearch.recentValues(bookedLeg(first));
+          if (!recent.isConnected || !values.length) return;
+          const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
+          recent.textContent = "Last 5 avg · " + lineModel.fmt(mean) + " (" + values.length + "/5)";
+        } catch {
+          // Unavailable or unmatched history stays blank.
+        }
+      });
       if (!teamSections.has(first.team)) {
         const section = node("section", null, "propTeamGroup");
         section.append(node("h3", teamNames[first.team] || first.team));
@@ -498,6 +534,7 @@ function drawBooks(panel, offers, restoring = false) {
         identity.append(node("h4", first.playerName), node("small", teamNames[first.team] || first.team, "muted"));
         const profileLink = action("Profile ›", () => openOfferChart(current, profileLink, false), "jump");
         profileLink.setAttribute("aria-label", "View player profile for " + first.playerName);
+        if (Object.hasOwn(photoYears, first.player)) playerHead.append(portrait(first.player, first.playerName));
         playerHead.append(identity, profileLink);
         section.append(playerHead);
         playerSections.set(playerKey, section);

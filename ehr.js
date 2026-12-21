@@ -51,15 +51,16 @@ const ehr = (() => {
         (p.book || ""),
     );
     // Only load a preview for a rendered selection. The full panel rechecks the price.
-    requestAnimationFrame(async () => {
+    b.preview = () => requestAnimationFrame(async () => {
       if (
-        !b.isConnected ||
+        !b.preview || !b.isConnected ||
         !b.offsetWidth ||
         p.format === "binary" ||
         !b.closest(".ehrQuote,.ehrBookActions")
       )
         return;
       try {
+        delete b.preview;
         const result = await slipResearch.projected(p);
         if (!b.isConnected || !Number.isFinite(result.estimate)) return;
         const label =
@@ -76,6 +77,7 @@ const ehr = (() => {
         /* Keep comparison available to retry. */
       }
     });
+    b.preview();
     return b;
   }
   async function inspect(p) {
@@ -376,9 +378,9 @@ const ehr = (() => {
         const keys = nba
           ? "points rebounds assists threes points_rebounds_assists points_rebounds points_assists rebounds_assists steals blocks turnovers"
           : "passing_yards attempts completions passing_tds receiving_yards receptions targets rushing_yards carries rushing_tds receiving_tds passing_rushing_receiving_tds";
-        const markets = [
-          ...new Set([...keys.split(" "), ...Object.keys(data?.markets || {})]),
-        ];
+        const markets = orderedMarkets(
+          [...keys.split(" "), ...Object.keys(data?.markets || {})], league,
+        );
         const stat = control(
           "Statistical category",
           [
@@ -582,20 +584,15 @@ const ehr = (() => {
               playerId: league + "-" + p.id,
               matchup: eventLabel(g),
             };
-            const choice = predictions.find(
-              (r) =>
-                r.id === p.id && byPlayer.some((q) => q.market === r.market),
-            );
-            const k =
-              stat.value ||
-              (nba && predictions.some((r) => r.id === p.id && r.market === "points") ? "points" : "") ||
-              choice?.market ||
-              (byPlayer.some((q) => q.market === main(p))
-                ? main(p)
-                : byPlayer[0]?.market) ||
-              predictions.find((r) => r.id === p.id)?.market ||
-              main(p) ||
-              byPlayer[0]?.market;
+            const forecasts = new Set(predictions.filter(r => r.id === p.id).map(r => r.market));
+            const offered = new Set(byPlayer.map(q => q.market));
+            const order = orderedMarkets([...forecasts, ...offered], league, p.position);
+            const k = stat.value ||
+              order.find(key => forecasts.has(key) && offered.has(key)) ||
+              (forecasts.has(main(p)) && main(p)) ||
+              order.find(key => forecasts.has(key)) ||
+              order.find(key => offered.has(key)) ||
+              main(p);
             const quotes = byPlayer.filter((q) => q.market === k);
             const model = k
               ? lineModel.project(
@@ -786,7 +783,7 @@ const ehr = (() => {
       const menu = node("select", null, "search"),
         result = node("div");
       menu.setAttribute("aria-label", "Projection market");
-      for (const k of Object.keys(data.markets))
+      for (const k of orderedMarkets(Object.keys(data.markets), league))
         menu.add(new Option(marketLabel(k), k));
       if (key && !data.markets[key])
         latest.before(

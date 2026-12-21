@@ -228,7 +228,7 @@ function offerActions(d, key, out, quote, games, windowName) {
             legs.length +
             ") ↑";
           slipTimer = setTimeout(() => {
-            $("toggleSlip").textContent = "Parlay · " + legs.length + "  ↕";
+            $("toggleSlip").textContent = "View parlay · " + legs.length;
           }, 1800);
         },
         side,
@@ -285,26 +285,67 @@ let saved = readList(
     outcomes.includes(s.outcome),
 );
 legs = readList("draft", validLeg);
-function collapseSlip() {
-  $("miniSlip").hidden = true;
-  $("toggleSlip").setAttribute("aria-expanded", "false");
+const slipDrawer = $("miniSlip");
+const previewSlip = action("Preview", openSlipDrawer, "jump");
+previewSlip.id = "previewSlip";
+const slipControls = node("div", null, "slipControls");
+$("reviewPicks").before(slipControls);
+slipControls.append($("reviewPicks"), previewSlip);
+// Outside the floating trigger so this also works inside the builder.
+document.body.append(slipDrawer);
+const slipHeader = node("header", null, "slipHeader");
+const slipTitle = node("h2", "Your parlay");
+slipTitle.id = "slipTitle";
+const closeSlip = action("Close", () => collapseSlip(), "jump");
+closeSlip.autofocus = true;
+slipHeader.append(slipTitle, closeSlip);
+slipDrawer.prepend(slipHeader);
+let slipOrigin;
+function collapseSlip(restore = true) {
+  if (!slipDrawer.open) return;
+  slipDrawer.close();
+  slipOrigin.button.setAttribute("aria-expanded", "false");
+  if (restore) {
+    const focus = legs.length ? slipOrigin.button : document.querySelector(".slip");
+    focus.focus({ preventScroll: true });
+    window.scrollTo({top: slipOrigin.y, behavior: "instant"});
+  }
+  slipOrigin = null;
 }
-$("toggleSlip").onclick = () => {
-  const panel = $("miniSlip");
-  panel.hidden = !panel.hidden;
-  $("toggleSlip").setAttribute("aria-expanded", String(!panel.hidden));
+function openSlipDrawer(event) {
+  if (!legs.length || slipDrawer.open) return;
+  slipOrigin = {button: event.currentTarget, y: window.scrollY};
+  slipOrigin.button.setAttribute("aria-expanded", "true");
+  slipDrawer.showModal();
+  // Refresh stale/unavailable labels without requesting any new prices.
+  fillLegs($("miniLegs"), legs, true);
+  $("miniLegs").scrollTop = 0;
+}
+for (const button of [$("toggleSlip"), previewSlip]) {
+  button.setAttribute("aria-haspopup", "dialog");
+  button.setAttribute("aria-controls", "miniSlip");
+  button.setAttribute("aria-expanded", "false");
+  button.onclick = openSlipDrawer;
+}
+slipDrawer.oncancel = event => {
+  event.preventDefault();
+  collapseSlip();
 };
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") collapseSlip();
-});
-document.addEventListener("click", (event) => {
-  if (
-    !$("floatingSlip").contains(event.target) &&
-    !event.target.closest(".remove")
-  )
-    collapseSlip();
-});
+slipDrawer.onclick = event => {
+  if (event.target !== slipDrawer) return;
+  const rect = slipDrawer.getBoundingClientRect();
+  if (event.clientX < rect.left || event.clientX > rect.right ||
+      event.clientY < rect.top || event.clientY > rect.bottom) collapseSlip();
+};
+slipDrawer.querySelector(".btn").onclick = () => {
+  collapseSlip(false);
+  if (!$("parlay").classList.contains("active")) switchTab("parlay");
+  $("reviewPicks").click();
+};
 function fillLegs(target, picks, editable) {
+  const focusedRemove = target.id === "miniLegs" && slipDrawer.open
+    ? Array.from(target.querySelectorAll(".remove")).indexOf(document.activeElement)
+    : -1;
   const expanded = new Set(Array.from(target.querySelectorAll(".legResearch[open]"),
     panel => panel.dataset.researchKey));
   const focusKey = target.contains(document.activeElement)
@@ -396,7 +437,8 @@ function fillLegs(target, picks, editable) {
         ),
       );
     if (target.id === "legs" && p.playerId && p.market) info.append(slipResearch.breakdown(p));
-    if (target.id !== "legs" && p.playerId && p.market) info.append(ehr.selection(p));
+    if (target.id !== "legs" && (target.id !== "miniLegs" || slipDrawer.open) && p.playerId && p.market)
+      info.append(ehr.selection(p));
     if (editable && target.id === "legs" && p.book) reviewActions(info, p, i);
     if (target.id === "legs" && !p.book && p.event) info.append(node("small","Research line · verify current price","muted"));
     row.append(info);
@@ -426,6 +468,8 @@ function fillLegs(target, picks, editable) {
     }
     target.append(row);
   });
+  if (focusedRemove >= 0)
+    target.querySelectorAll(".remove")[Math.min(focusedRemove, picks.length - 1)]?.focus({preventScroll:true});
   for (const panel of target.querySelectorAll(".legResearch")) {
     if (expanded.has(panel.dataset.researchKey)) panel.open = true;
     if (focusKey === panel.dataset.researchKey)
@@ -438,12 +482,13 @@ function renderLegs() {
   $("legCount").textContent =
     legs.length + (legs.length === 1 ? " LEG" : " LEGS");
   $("slipSize").textContent = legs.length;
-  $("floatingSlip").hidden = !legs.length;
+  slipControls.hidden = $("floatingSlip").hidden = !legs.length;
+  slipTitle.textContent = "Your parlay · " + legs.length;
   $("clearSlip").hidden = $("selectionHead").hidden = !legs.length;
   $("savedSlips").hidden = !legs.length && !saved.length;
   $("saveSlip").hidden = $("saveSlip").disabled = !legs.length;
   if (!legs.length) collapseSlip();
-  $("toggleSlip").textContent = "Parlay · " + legs.length + "  ↕";
+  $("toggleSlip").textContent = "View parlay · " + legs.length;
   fillLegs($("legs"), legs, true);
   fillLegs($("miniLegs"), legs, true);
   const checks=$("legs").querySelectorAll("[data-needs-review]").length;

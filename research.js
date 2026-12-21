@@ -374,9 +374,30 @@ function marketLabel(key) {
     .replace(/ pct$/, " %");
   return label[0].toUpperCase() + label.slice(1);
 }
-function fillMarkets(select, keys) {
+// Product order is independent of provider, price, model release and JSON order.
+function commonMarkets(league, position = "") {
+  if (league === "NBA") return ["points", "rebounds", "assists", "points_rebounds_assists", "threes"];
+  const role = String(position || "").toUpperCase().split(/[ ·/,-]/)[0];
+  if (role === "QB") return ["passing_yards", "rushing_yards", "passing_tds", "completions", "attempts", "anytime_td"];
+  if (["RB", "FB", "HB"].includes(role)) return ["rushing_yards", "receiving_yards", "receptions", "anytime_td", "rushing_tds", "carries"];
+  if (["WR", "TE"].includes(role)) return ["receiving_yards", "receptions", "anytime_td", "receiving_tds", "rushing_yards", "targets"];
+  if (["DE", "DL", "DT", "NT", "EDGE"].includes(role)) return ["def_sacks", "def_tackles_solo", "def_tackle_assists", "def_qb_hits", "def_tackles_for_loss"];
+  if (["S", "FS", "SS", "CB", "DB", "LB", "OLB", "ILB", "MLB"].includes(role)) return ["def_tackles_solo", "def_tackle_assists", "def_interceptions", "def_sacks", "def_pass_defended"];
+  if (role === "K") return ["field_goals", "fg_made", "kicking_points", "pat_made", "st_snaps"];
+  if (role === "P") return ["punts", "punting_yards", "st_snaps"];
+  if (["C", "G", "T", "OL", "OT", "OG"].includes(role)) return ["offense_snaps", "offense_pct", "st_snaps"];
+  return ["passing_yards", "rushing_yards", "receiving_yards", "receptions", "anytime_td", "passing_tds", "rushing_tds", "receiving_tds"];
+}
+function orderedMarkets(keys, league, position) {
+  const unique = new Set(keys);
+  const priority = commonMarkets(league, position).filter(k => unique.delete(k));
+  return [...priority, ...[...unique].sort()];
+}
+function fillMarkets(select, keys, league = selectedProfile.league, position = selectedProfile?.position, featured) {
   const groups = new Map();
-  for (const k of keys) {
+  const main = new Set(featured || commonMarkets(league, position));
+  const ordered = orderedMarkets(keys, league, position);
+  for (const k of ordered) {
     let label = "Box score";
     if (/^(passing|attempts|completions|sacks_suffered)/.test(k))
       label = "Passing";
@@ -390,6 +411,7 @@ function fillMarkets(select, keys) {
     else if (/field_goal|shooting|free_throw|three_attempt|fg_pct/.test(k))
       label = "Shooting";
     if (/_(q[1-4]|h[12])$/.test(k)) label = "Periods";
+    if (main.has(k)) label = "Featured";
     if (!groups.has(label)) {
       const section = document.createElement("optgroup");
       section.label = label;

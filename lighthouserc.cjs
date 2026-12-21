@@ -4,7 +4,7 @@ module.exports = {
       url: ["http://127.0.0.1:8198/"],
       numberOfRuns: 3,
       settings: {
-        onlyCategories: ["performance"],
+        onlyCategories: ["performance","accessibility"],
         chromeFlags: "--headless --disable-dev-shm-usage --no-sandbox",
         blockedUrlPatterns: ["https://*"],
       },
