@@ -382,3 +382,6 @@ Historical hits grade the requested side and threshold, excluding missing result
 - [x] Train by market, freeze eligible forecasts, compare against the selected line and retain season and historical evidence separately.
 - [x] Document [model gates, limitations and reproduction](EHR_V2.md) and maintain [progress](EHR_PROGRESS.md).
 - [ ] After approval verify shell v52, scheduled tracking and Pages output. No public hit probabilities without independent validation against actual pregame sportsbook thresholds.
+
+### v53 · Player-first EHR
+See [player research verification](docs/verification/v53/README.md) and EHR_PROGRESS.md. Do not release hit probabilities on the basis of stat validation alone.

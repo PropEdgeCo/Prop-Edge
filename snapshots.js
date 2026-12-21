@@ -153,7 +153,7 @@ function easternStart(value) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Object.keys(summary).length)
         throw Error();
       root.replaceChildren(
-        ehr.shortcut(sport,"EHR · Pregame tests and frozen outcomes →"),
+        ehr.shortcut(sport,"Accuracy · Pregame tests and frozen outcomes →"),
         node("strong", "Through " + day + " UTC"),
         node(
           "p",

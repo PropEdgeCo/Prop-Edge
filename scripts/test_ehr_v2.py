@@ -17,6 +17,30 @@ def games():
 
 
 class TestEngine(unittest.TestCase):
+    def test_pregame_lines(self):
+        from ehr_lines import Lines, grade
+        r = dict(version=VERSION, league="nfl", id="player", team="A", away="A",
+                 home="B", market="attempts", date="2026-12-21", name="Player",
+                 issued="2026-12-21T10:00:00Z", start="2026-12-21T18:00:00Z",
+                 bins=[[29, 30], [30, 80], [31, 90]])
+        html = ('<section data-id="game" data-date="2026-12-21" data-league="NFL" '
+                'data-away="A" data-home="B" data-start="2026-12-21T18:00:00Z">'
+                '<option data-player="player" data-team="A" data-name="Player" '
+                'data-market="attempts" data-side="Over" data-line="30" data-alt="1" '
+                'data-price="-110" data-provider="book" data-updated="2026-12-21T10:01:00Z" '
+                'data-expires="2026-12-21T10:16:00Z"></option></section>')
+        def parse(markup, minute=2):
+            parser = Lines("nfl", datetime(2026,12,21,10,minute,tzinfo=timezone.utc), [r])
+            parser.feed(markup)
+            return parser.records
+        self.assertFalse(parse(html, 16))
+        self.assertFalse(parse(html.replace("Player", "Other")))
+        self.assertFalse(parse(html.replace('team="A"', 'team="B"')))
+        rows = parse(html+html)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(grade(rows, {pub.identity(r):30})["attempts"]["pushes"], 1)
+        self.assertAlmostEqual(grade(rows, {pub.identity(r):31})["attempts"]["brierSum"], .0625)
+
     def test_time_and_missing(self):
         g = games()
         with self.assertRaises(ValueError):
@@ -42,7 +66,15 @@ class TestEngine(unittest.TestCase):
                 self.assertEqual(
                     (r["version"], r["market"], r["league"]), (VERSION, k, league)
                 )
-                self.assertEqual(pub.approved(r), data["markets"][k]["released"])
+                self.assertEqual(
+                    pub.approved(r), data["markets"][k]["originalReleased"]
+                )
+                studies = pub.read("ehr-v2/baselines")
+                candidates = [studies.get(league + sep + k) for sep in ("/", "/role/")]
+                self.assertEqual(
+                    pub.approved(r) or any(pub.approved(x) for x in candidates if x),
+                    data["markets"][k]["released"],
+                )
                 if r.get("test"):
                     m = r["test"]
                     self.assertEqual(sum(b[1] for b in m["calibration"]), m["n"])

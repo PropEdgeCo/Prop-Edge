@@ -152,3 +152,22 @@ def cases(league, market, players, upcoming=None):
                     yield day, pid, values, x, y
         for opp, errors in updates.items():
             defense[opp].append(fmean(errors))
+
+
+def current_role(history, day, x, market):
+    start = f"{int(day[:4])-(int(day[5:7])<10)}-10-01"
+    games = [r[-1] for r in history if start <= r[0] < day]
+    attempts = [s.get("field_goal_attempts") for s in games]
+    if len(games) < 10 or not all(map(numeric, attempts)):
+        return
+    return [
+        x[5],
+        x[2] - x[5],
+        x[1] - x[5],
+        x[6],
+        fmean(attempts),
+        fmean(attempts[-5:]) - fmean(attempts),
+        x[11],
+        x[13],
+        x[16],
+    ]

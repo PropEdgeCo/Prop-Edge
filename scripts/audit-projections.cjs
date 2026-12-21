@@ -4,6 +4,7 @@ const fs = require("node:fs"),
   assert = require("node:assert/strict");
 const read = (k) => JSON.parse(fs.readFileSync("data/" + k + ".json", "utf8"));
 let now;
+const combine=vm.runInNewContext(fs.readFileSync("research.js","utf8").split("let supplement;")[0]+";nflCombinations");
 const context = {
   Date: class extends Date {
     static now() {
@@ -53,6 +54,7 @@ const model = vm.runInNewContext(
             (g) => g.season_type === "REG",
           ),
         );
+      if(league==="NFL")games.forEach(g=>combine(g.stats));
       const logs = games
         .filter((g) => g.date <= r.through)
         .sort((a, b) => b.date.localeCompare(a.date));

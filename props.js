@@ -441,7 +441,7 @@ function renderMarkets(profile, root) {
             row.append(cell);
           }
         }
-        if(Number.isFinite(estimate.estimate)) name.append(node("small", "EHR "+lineModel.fmt(estimate.estimate),"accent"));
+        if(Number.isFinite(estimate.estimate)) name.append(node("small", "PE Projection "+lineModel.fmt(estimate.estimate),"accent"));
         if (!quote) name.append(node("small", "Avg · no line"));
         else if (
           [5, 10, 15].some(

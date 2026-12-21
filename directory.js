@@ -401,7 +401,8 @@ async function openDirectory(league) {
 
 const positionFilter = $("positionFilter"),
   sortBy = $("rosterSort");
-let group = "all",
+let defaultNbaGroup = null,
+  group = "all",
   unit = "All",
   lastPlayer;
 function roles(p) {
@@ -481,6 +482,7 @@ function rosterOptions(players, nba) {
     tabs.push(["active", nba ? "Last game" : "Active"]);
   tabs.push(["all", "All"]);
   makeTabs("roleTabs", tabs, group, (key) => {
+    defaultNbaGroup = null;
     group = key;
     if (key === "active" || key === "all") unit = "All";
     positionFilter.value = "";
@@ -494,6 +496,7 @@ function rosterOptions(players, nba) {
       ]
     : ["All", "Offense", "Defense", "Special"].map((x) => [x, x]);
   makeTabs("unitTabs", units, unit, (x) => {
+    defaultNbaGroup = null;
     unit = x;
     positionFilter.value = "";
   });
@@ -524,6 +527,7 @@ function chooseTeam() {
       : squad.some((p) => p.confirmed)
         ? "active"
         : "all";
+  defaultNbaGroup = team && directory.league === "NBA" ? group : null;
   unit =
     first &&
     directory.league === "NFL" &&
@@ -567,6 +571,7 @@ function displayTeams(league) {
   }
 }
 function resetRoster() {
+  defaultNbaGroup = null;
   browseAll = false;
   group = "all";
   unit = "All";
@@ -891,6 +896,13 @@ function drawDirectory(more = false) {
             $("profileBody").prepend(warning);
           }
         }
+        if(origin?.predictions){
+          $("profileBack").textContent="← EHR research";
+          if(!origin.quote&&origin.key){
+            const row=[...document.querySelectorAll("#profile .marketRow")].find(r=>r.dataset.market===origin.key);
+            if(row&&row.getAttribute("aria-expanded")!=="true")row.click();
+          }
+        }
         rememberPlayer(p, league);
       } catch {
         if (token === request) meta.textContent = "Unavailable · tap to retry";
@@ -906,7 +918,12 @@ function drawDirectory(more = false) {
 $("morePlayers").onclick = () => drawDirectory(true);
 $("recentOnly").onchange = () => drawDirectory();
 teamFilter.onchange = chooseTeam;
-$("playerSearch").addEventListener("input", () => drawDirectory());
+$("playerSearch").addEventListener("input", (event) => {
+  // Last game's starters are a browsing default. Respect explicit role filters.
+  if (defaultNbaGroup && teamFilter.value && directory?.league === "NBA")
+    group = event.target.value.trim() ? "all" : defaultNbaGroup;
+  drawDirectory();
+});
 $("playerSearch").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.isComposing && results.childElementCount === 1)
     results.firstElementChild.click();
@@ -915,6 +932,7 @@ $("profileBack").onclick = () => {
   if (lastPlayer?.quote || lastPlayer?.game) {
     const origin = lastPlayer;
     lastPlayer = null;
+    if(origin.predictions){navigate("home");ehr.players(origin.game.league,origin.predictions);return;}
     switchTab(origin.page);
     if (origin.page === "parlay") $("builderLab").open = origin.builderOpen;
     const target = origin.button.isConnected
@@ -1486,7 +1504,7 @@ async function profileHistory(p, league, index) {
                       : "passing_yards attempts completions passing_tds passing_interceptions carries rushing_yards rushing_tds targets receptions receiving_yards receiving_tds def_tackles_solo def_sacks";
                   for (const k of metrics.split(" ")) {
                     const projections=[left,right].map(d=>lineModel.project(lineModel.history(d.games.filter(g=>g.season_type==="REG")),k,index.season+"-08-01",null,lineModel.context(d,league)));
-                    if(projections.some(p=>Number.isFinite(p.estimate)))row("EHR · "+marketLabel(k),projections.map(p=>Number.isFinite(p.estimate)?lineModel.fmt(p.estimate)+" · "+p.date:"—"));
+                    if(projections.some(p=>Number.isFinite(p.estimate)))row("PE Projection · "+marketLabel(k),projections.map(p=>Number.isFinite(p.estimate)?lineModel.fmt(p.estimate)+" · "+p.date:"—"));
                     if (
                       samples.some((g) =>
                         g.some((x) => Number.isFinite(x.stats[k])),
