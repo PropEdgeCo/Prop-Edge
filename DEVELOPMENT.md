@@ -385,3 +385,8 @@ Historical hits grade the requested side and threshold, excluding missing result
 
 ### v53 · Player-first EHR
 See [player research verification](docs/verification/v53/README.md) and EHR_PROGRESS.md. Do not release hit probabilities on the basis of stat validation alone.
+
+### v55 · FanDuel exact kickoff and slip review
+- Reproduced a production NFL 409 when the merged event kept the primary source kickoff ending in Z and PropLine used .000Z. Forward the matched detail's own ISO timestamp. Keep the Worker’s exact fixture, price, age and identity checks.
+- A 5–10 minute FanDuel comparison can now be refreshed by the user. Only send a fresh, unchanged selection. A full slip must still have the same picks in the same order on open, copy or share.
+- With patched client scripts and the live Worker, WebKit received HTTP 200 with three market and three selection parameters for an NFL same-game slip and a three-game NBA slip. No wager, direct key access or provider-response archive. This confirms URL generation only. Confirm the installed app and all legs separately on an eligible device.

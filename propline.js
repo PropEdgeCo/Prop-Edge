@@ -234,6 +234,8 @@ const propLine = (() => {
                 league,
                 event: id,
                 source: "PropLine",
+                // The merged game may use a different feed's earlier start.
+                providerStart: detail.startsAt,
                 book: q.book,
                 bookId: q.bookId,
                 market: q.market,
