@@ -57,7 +57,9 @@ const featured = {
   ],
 };
 let pulseVersion = 0;
+let pulseChecked = 0;
 async function updatePulse() {
+  pulseChecked = Date.now();
   const league = sport,
     version = ++pulseVersion;
   document.body.dataset.league = league;
@@ -93,7 +95,8 @@ async function updatePulse() {
       const data = await histories.get(id);
       if (version !== pulseVersion) return;
       if (!data) throw Error();
-      if (nfl && data.retrieved_at !== index.retrieved_at) throw Error();
+      if (nfl ? data.retrieved_at !== index.retrieved_at || data.id !== id
+              : data.length !== p.records || data[0]?.[0] > index.asof) throw Error();
       const games = nfl
         ? data.games.filter((g) => g.season_type === "REG")
         : data;

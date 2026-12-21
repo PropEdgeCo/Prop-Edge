@@ -373,7 +373,8 @@ function renderMarkets(profile, root) {
       refresh.disabled = true;
       refresh.textContent = "Checking…";
       propLine.want(profile.league, d.id);
-      const events = bookEvents(await loadBooks(true));
+      const [books] = await Promise.all([loadBooks(true), refreshHistory(profile)]);
+      const events = bookEvents(books);
       if (selectedProfile !== profile || !head.isConnected) return;
       d.propEvent = events.find(
         (e) =>
@@ -382,7 +383,8 @@ function renderMarkets(profile, root) {
           (!d.selectedEvent || d.selectedEvent === e.id) &&
           e.offers.some((q) => q.player === d.id && q.team === d.lastTeam),
       );
-      renderProfile("Props");
+      redrawHistory();
+      $("profileBody").querySelector(".refreshLines")?.focus({preventScroll:true});
     },
     "jump refreshLines",
   );

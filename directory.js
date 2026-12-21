@@ -297,6 +297,8 @@ function nbaGameLogs(index,logs) {
   );
 }
 // Share only concurrent directory reads. Each consumer mutates its own copy.
+const historyTTL = 15 * 60 * 1000;
+const historyChecked = new Map();
 const indexReads = new Map(), historyDates = new Map();
 async function localJSON(path) {
   if (!globalThis.structuredClone || !/^(?:nba|nfl)\//.test(path))
@@ -314,8 +316,11 @@ async function fetchLocal(path) {
   const data=await r.json();
   if(path==="nba/index" || path==="nfl/profiles/index"){
     const stamp=path==="nba/index"?data.asof:data.retrieved_at;
-    if(typeof stamp==="string" && Number.isFinite(Date.parse(stamp)))
-      historyDates.set(path,stamp);
+    if (typeof stamp === "string" && Number.isFinite(Date.parse(stamp))) {
+      if (Date.parse(stamp) < Date.parse(historyDates.get(path))) throw Error();
+      historyDates.set(path, stamp);
+      historyChecked.set(path, Date.now());
+    }
   }
   return data;
 }
@@ -823,7 +828,12 @@ function drawDirectory(more = false) {
       b.disabled = true;
       b.setAttribute("aria-busy","true");
       try {
-        const d = await profileHistory(p, league, index);
+        // The roster can remain open across a Pages publication. Retry a
+        // generation mismatch once with a matching directory and player.
+        const d = await profileHistory(p, league, index).catch(error => {
+          if (error.name !== "HistoryMismatch") throw error;
+          return latestHistory(league, p.id, p.last_recorded_team, index.season);
+        });
         d.selectedGame = origin?.game;
         d.selectedEvent = origin?.quote?.event;
         {
@@ -1416,7 +1426,8 @@ async function profileHistory(p, league, index) {
   };
   if (league === "NBA") {
     const logs = await localJSON("nba/" + p.id);
-    if (logs.length !== p.records) throw Error();
+    if (logs.length !== p.records || logs[0]?.[0] > index.asof)
+      throw new DOMException("History changed", "HistoryMismatch");
     d.games = nbaGameLogs(index, logs);
     d.credit =
       "NBA · Eoin A. Moore / Kaggle · CC0 · regular-season records through " +
@@ -1430,13 +1441,14 @@ async function profileHistory(p, league, index) {
       d.season !== index.season ||
       d.retrieved_at !== index.retrieved_at
     )
-      throw Error();
+      throw new DOMException("History changed", "HistoryMismatch");
     await expandNFL(d);
   } else if (p.previous) {
     await expandNFL(d);
     if (d.games.length) d.period = String(index.season - 1);
   }
   d.lastTeam = p.last_recorded_team;
+  d.historyChecked = Date.now();
   await modelReady;
   return d;
 }
@@ -1580,3 +1592,101 @@ $("seasonBoard").addEventListener("focusin", ({ target }) => {
   if (bounds.top < header.bottom || bounds.bottom > (nav.top > innerHeight / 2 ? nav.top : innerHeight))
     target.scrollIntoView({ block: "center" });
 });
+
+// A tab can outlive a daily Pages publication. Recheck the published files
+// independently of the sportsbook revision and never advance a quote's expiry.
+function showHistoryDate(d) {
+  let stamp = $("historyStamp");
+  if (!stamp) {
+    stamp = node("small", "", "muted");
+    stamp.id = "historyStamp";
+    stamp.setAttribute("role", "status");
+    $("profileHero").append(stamp);
+  }
+  const day = d.games.find(g => g.season_type === "REG")?.date;
+  stamp.textContent = (d.historyError ? "Stats update unavailable · " : "") +
+    (day ? "Last regular-season game · " + day : "No regular-season games recorded");
+}
+
+const pendingHistory = new WeakMap();
+function refreshHistory(profile) {
+  if (pendingHistory.has(profile)) return pendingHistory.get(profile);
+  const task = checkHistory(profile).finally(() => pendingHistory.delete(profile));
+  pendingHistory.set(profile, task);
+  return task;
+}
+
+async function latestHistory(league, id, team, season) {
+  const nba = league === "NBA";
+  const index = await localJSON(nba ? "nba/index" : "nfl/profiles/index");
+  let player = index.players.find(p => p.id === id);
+  if (!nba) {
+    const roster = await localJSON("nfl/roster");
+    if (roster.retrieved_at !== index.retrieved_at) throw Error();
+    const listed = roster.players.find(p => p.id === id);
+    if (listed) player = { ...(player || {records:0}), ...listed };
+  }
+  if (!player || player.last_recorded_team !== team || index.season !== season)
+    throw Error();
+  return profileHistory(player, league, index);
+}
+
+async function checkHistory(profile) {
+  const { league, nflData: old } = profile;
+  old.historyChecked = Date.now();
+  try {
+    const next = await latestHistory(league, old.id, old.lastTeam, old.season);
+    if (selectedProfile !== profile) return false;
+    if ((!next.context && old.context) || (old.games.length && !next.games.length) ||
+        next.games[0]?.date < old.games[0]?.date)
+      throw Error();
+    const changed = next.context?.asof !== old.context?.asof ||
+      next.retrieved_at !== old.retrieved_at ||
+      JSON.stringify(next.games) !== JSON.stringify(old.games);
+    next.priorOnly = !next.games.some(g => g.date >= next.season + "-08-01");
+    if (changed) Object.assign(old, next);
+    old.historyError = false;
+    showHistoryDate(old);
+    return changed;
+  } catch {
+    if (selectedProfile === profile) {
+      old.historyError = true;
+      showHistoryDate(old);
+    }
+    return false;
+  }
+}
+
+function redrawHistory() {
+  const tab = $("profileTabs").querySelector('[aria-pressed="true"]')?.textContent;
+  if (!tab) return;
+  const root = $("profileBody");
+  const y = scrollY;
+  const market = root.querySelector('.marketRow[aria-expanded="true"]')?.dataset.market;
+  const filters = [".splitFilter", ".ranges"].map(group =>
+    [group, root.querySelector(group+' [aria-pressed="true"]')?.textContent]);
+  renderProfile(tab);
+  if (market) {
+    [...root.querySelectorAll(".marketRow")].find(row => row.dataset.market === market)?.click();
+    for (const [group, value] of filters)
+      [...root.querySelectorAll(group+" button")].find(b => b.textContent === value)?.click();
+  }
+  scrollTo({top:y,behavior:"instant"});
+}
+
+async function checkVisibleStats() {
+  if (document.hidden || !navigator.onLine) return;
+  const profile = selectedProfile;
+  if ($("profile").classList.contains("active") && profile?.nflData &&
+      Date.now() - profile.nflData.historyChecked >= historyTTL) {
+    if (await refreshHistory(profile) && selectedProfile === profile &&
+        $("profile").classList.contains("active")) redrawHistory();
+  } else if ($("home").classList.contains("active") && Date.now() - pulseChecked >= historyTTL &&
+      !$("homeSearch").value && document.activeElement !== $("homeSearch")) {
+    updatePulse();
+    renderBoard();
+  }
+}
+document.addEventListener("visibilitychange", checkVisibleStats);
+window.addEventListener("online", checkVisibleStats);
+setInterval(checkVisibleStats, 60000);
