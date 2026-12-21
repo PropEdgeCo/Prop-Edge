@@ -38,8 +38,11 @@ export class Board extends DurableObject {
   reserve(budget) {
     this.write("quota", budget);
   }
-  record(league, at, state) {
-    this.write("refresh-" + league, { at, state });
+  lastRefresh(league) {
+    return this.read("refresh-" + league);
+  }
+  record(league, at, state, details) {
+    this.write("refresh-" + league, { at, state, ...details });
   }
   publish(league, at, games) {
     this.ctx.storage.transactionSync(() => {
@@ -78,7 +81,7 @@ export class Board extends DurableObject {
   transfer(rows) { return transfer(this,rows,this.env["Propline-api"]); }
   lookup(league, id, internal=false) {
     const info = this.read(league);
-    const last = this.read("refresh-" + league);
+    const last = this.lastRefresh(league);
     if (!info) return { ...select(null), last };
     if (!id && info.summaries)
       return { ...select({ at: info.at, games: info.summaries }, null), last };

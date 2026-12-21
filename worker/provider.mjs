@@ -319,15 +319,32 @@ export async function* events(stream) {
   }
   if (decoder.decode() || state !== "done") throw Error("incomplete");
 }
+// Only these fixed categories can cross the Worker or Actions log boundary.
+export function processingReason(error) {
+  if (error?.name === "TimeoutError" || error?.name === "AbortError") return "timeout";
+  if (error instanceof SyntaxError) return "invalid-json";
+  switch (error?.message) {
+    case "large game": return "event-size";
+    case "oversize": return "response-size";
+    case "incomplete": return "incomplete";
+    case "schema": return "schema";
+    default: return "processing";
+  }
+}
+
 export async function collect(
   ctx,
   key,
   fetcher = fetch,
   now = Date.now(),
   observe = () => {},
+  compact = false,
 ) {
   if (!key) throw Error("no key");
-  const res = await fetcher(oddsURL(ctx.league), {
+  const url = oddsURL(ctx.league);
+  if (compact && ctx.league === "NBA")
+    url.searchParams.set("bookmakers", "fanduel,draftkings,thescorebet");
+  const res = await fetcher(url, {
     headers: { "X-API-Key": key },
     redirect: "manual",
     signal: AbortSignal.timeout(25000),

@@ -1,6 +1,6 @@
 // Operator only. Print aggregate counts and validated market keys, never provider bodies.
 import { readFileSync } from "node:fs";
-import { indexRoster, normalize, events } from "../worker/provider.mjs";
+import { indexRoster, normalize, events, processingReason } from "../worker/provider.mjs";
 import { sports, books, oddsURL } from "../worker/catalog.mjs";
 const key = process.env.PROPLINE_API_KEY;
 const read = (name) => JSON.parse(readFileSync("data/" + name + ".json"));
@@ -166,8 +166,8 @@ for (const [league, sport] of Object.entries(sports)) {
         audit: ctx.audit,
       }),
     );
-  } catch {
-    console.error("No verified results for " + league);
+  } catch (error) {
+    console.error("No verified results for " + league, processingReason(error));
     process.exitCode = 1;
     break;
   }

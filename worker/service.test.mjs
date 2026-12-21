@@ -540,3 +540,85 @@ test("transfer POST enforces origin, length, schema, rate limit and private rout
  assert.equal((await post()).status,409)
  assert.equal(calls,1)
 })
+
+test("NBA processing failure recovers in reserved slots and restores full scope", async () => {
+  const last = {}, published = [], requests = [];
+  let budget;
+  const store = {
+    budget: () => budget,
+    reserve: value => { budget = value; },
+    lastRefresh: league => last[league],
+    record(league, at, state, details) { last[league] = { at, state, ...details }; },
+    publish(league, at, games) { published.push({ league, at, games }); },
+  };
+  const tick = slot => {
+    const time = now + slot * 300000;
+    return refresh(store, "test-only", time, async () => roster, async url => {
+      const nba = url.pathname.includes("basketball");
+      requests.push([nba, url.searchParams.get("bookmakers")]);
+      assert.equal(url.searchParams.get("max_age"), "600");
+      assert.equal(url.searchParams.get("period"), "all");
+      const headers = ok().headers;
+      if (!nba) return Response.json([], { headers });
+      const updated = new Date(time - 1000).toISOString();
+      const game = event([{ ...outcome, last_seen_at:updated }], { last_update:updated });
+      // Even a valid first event must be discarded if the response is truncated.
+      if (!slot) return new Response("[" + JSON.stringify(game) + ",", { headers });
+      return Response.json([game], { headers });
+    });
+  };
+  await tick(0);
+  assert.equal(last.NBA.reason, "incomplete");
+  assert.equal(last.NBA.state, "processing");
+  assert.deepEqual(published.map(x=>x.league), ["NFL"]);
+  await tick(0);
+  assert.equal(requests.length,2);
+  for (const slot of [1,2,3,4]) {
+    await tick(slot);
+    assert.equal(last.NBA.state,"ok");
+    assert.equal(last.NBA.mode,slot===4 ? "full" : "priority");
+    const snapshot = published.at(-1);
+    assert.equal(snapshot.league, "NBA");
+    assert.equal(select(snapshot, player.id, snapshot.at).games.length, 1);
+    assert.equal(select(snapshot, player.id, snapshot.at+600000).status,"stale");
+  }
+  assert.equal(requests.length,10);
+  assert.equal(budget.count,10);
+  assert.deepEqual(requests.filter(([nba])=>nba).map(([,books])=>books),
+    [null,...Array(3).fill("fanduel,draftkings,thescorebet"),null]);
+  assert.ok(requests.filter(([nba])=>!nba).every(([,books])=>books===null));
+});
+
+test("stream size limit stays closed and diagnostics never echo provider text", async () => {
+  const { processingReason } = await import("./provider.mjs");
+  const bytes = new TextEncoder().encode('[{"padding":"'+"x".repeat(16000001)+'"}]');
+  await assert.rejects(async () => {
+    for await (const _ of events([bytes])) assert.fail("unexpected oversized event");
+  }, error => processingReason(error)==="event-size");
+  assert.equal(processingReason(new SyntaxError("private body")), "invalid-json");
+  assert.equal(processingReason(new Error("private body")), "processing");
+  assert.equal(processingReason(new DOMException("private", "TimeoutError")), "timeout");
+});
+
+test("priority failure cannot trap future NBA refreshes or bypass provider stops", async () => {
+  let budget, last = {state:"processing", mode:"priority", probeAt:now};
+  const calls = [];
+  const tick = t => refresh({
+    budget:()=>budget,
+    reserve:b=>{budget=b;},
+    lastRefresh:()=>last,
+    record(league,at,state,details) {
+      if (league==="NBA") last={at,state,...details};
+    },
+    publish(league) { assert.equal(league,"NFL"); },
+  }, "test-only", t, async()=>roster, async url=>{
+    calls.push(url);
+    return url.pathname.includes("football") ? ok() : new Response("",{status:429});
+  });
+  await tick(now);
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].searchParams.has("bookmakers"),false);
+  assert.equal(last.state,"paused");
+  await tick(now+300000);
+  assert.equal(calls.length,2);
+});
