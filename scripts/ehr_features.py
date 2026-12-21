@@ -171,3 +171,47 @@ def current_role(history, day, x, market):
         x[13],
         x[16],
     ]
+
+
+def season_inputs(history, day, x, market):
+    """Role proxies from completed appearances only. No lineup assumptions."""
+    prior = [g for g in history if g[0] < day]
+    if len(prior) < 10:
+        return
+    out = [
+        x[5],
+        x[2] - x[5],
+        x[1] - x[5],
+        x[6],
+        x[11],
+        x[13],
+        x[16],
+        x[14],
+        int(prior[-1][1] != prior[-10][1]),
+        1 / len(prior),
+    ]
+    for key in (
+        "field_goal_attempts",
+        "three_attempts",
+        "free_throw_attempts",
+        "rebounds",
+        "assists",
+        "turnovers",
+    ):
+        v = [r[-1].get(key) for r in prior]
+        if not all(map(numeric, v)):
+            return
+        mu = fmean(v)
+        out.extend((mu, fmean(v[-5:]) - mu, fmean(v[-2:]) - mu))
+    return out
+
+
+def season_cases(players, year, key, upcoming=None):
+    start, end = f"{year}-10-01", f"{year+1}-07-01"
+    local = {
+        pid: [g for g in games if start <= g[0] < end] for pid, games in players.items()
+    }
+    for day, pid, v, x, y in cases("nba", key, local, upcoming):
+        z = season_inputs(local[pid], day, x, key)
+        if z:
+            yield day, pid, v, x, y, z
