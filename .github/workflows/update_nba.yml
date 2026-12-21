@@ -2,6 +2,7 @@ name: NBA historical data
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths: [scripts/nba.py, .github/workflows/update_nba.yml]
   schedule:
     - cron: '17 15 * * *'
