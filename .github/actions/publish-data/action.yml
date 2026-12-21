@@ -1,0 +1,34 @@
+name: Publish validated data
+description: Keep direct publishing until the owner enables data reviews
+inputs:
+  publisher:
+    required: true
+    description: Source of the validated data
+  mode:
+    required: false
+    description: Empty or direct for current publishing, review for protected main
+  app-id:
+    required: false
+    description: Repository-scoped review App ID
+  app-key:
+    required: false
+    description: Repository-scoped review App private key
+runs:
+  using: composite
+  steps:
+    - name: Create short-lived review credentials
+      id: review
+      if: inputs.mode == 'review'
+      uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+      with:
+        app-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.app-key }}
+        permission-contents: read
+        permission-pull-requests: write
+    - name: Publish the generated commit
+      shell: bash
+      env:
+        DATA_PUBLISHER: ${{ inputs.publisher }}
+        DATA_PUBLICATION: ${{ inputs.mode }}
+        GH_TOKEN: ${{ steps.review.outputs.token }}
+      run: bash scripts/publish-data.sh
