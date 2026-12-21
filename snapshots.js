@@ -410,7 +410,7 @@ async function showCoverage() {
   grid.dataset.league = league;
   const path = league === "NFL" ? "nfl/profiles/index" : "nba/index";
   await Promise.all([
-    historyDates.has(path) ? null : localJSON(path).catch(() => null),
+    Date.now() - historyChecked.get(path) < historyTTL ? null : localJSON(path).catch(() => null),
     loadBooks().catch(() => null),
     checkReports().catch(() => null),
   ]);
@@ -463,7 +463,7 @@ async function showCoverage() {
     "Player stats",
     timestamp && Number.isFinite(Date.parse(timestamp))
       ? (league === "NFL" ? "Retrieved " : "Games through ") +
-          timestamp.slice(0, 10)
+          timestamp.slice(0, 10) + (Date.now() - historyChecked.get(path) >= historyTTL ? " · Update unavailable" : "")
       : "Unavailable",
   );
   row("Scores", scoreSummary(league));

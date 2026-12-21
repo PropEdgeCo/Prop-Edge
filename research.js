@@ -41,7 +41,11 @@ async function expandNFL(d) {
       cache: "no-cache",
       signal: AbortSignal.timeout(12000),
     }).then((r) => r.json());
-    const c = await supplement;
+    let c = await supplement;
+    if (Date.parse(c.retrieved_at) < Date.parse(d.retrieved_at)) {
+      supplement = localJSON("nfl/context");
+      c = await supplement;
+    }
     if (c.retrieved_at !== d.retrieved_at) throw Error();
     const extra = (c.history[d.id] || []).map(
       ([date, team, opponent, venue_side, ...values]) => ({
