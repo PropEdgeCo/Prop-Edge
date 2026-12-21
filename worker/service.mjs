@@ -1,5 +1,5 @@
 import {validSlip} from "./handoff.mjs";
-import { collect, indexRoster } from "./provider.mjs";
+import { collect, indexRoster, processingReason } from "./provider.mjs";
 import { books } from "./catalog.mjs";
 export const origin = "https://propedgeco.github.io";
 export const cadence = 300000;
@@ -59,7 +59,16 @@ export async function refresh(
   for (const league of ["NFL", "NBA"]) {
     if (budget.blocked) break;
     let state = "schedule";
-    store.record?.(league, now, "checking");
+    // Recover on the next reserved slot. No retries, extra provider calls or
+    // merging an old full snapshot into a newly verified smaller one.
+    const last = store.lastRefresh?.(league);
+    const compact = league === "NBA" && (
+      last?.probeAt > now ||
+      (last?.mode !== "priority" && ["processing","storage","checking"].includes(last?.state))
+    );
+    const mode = compact ? "priority" : "full";
+    const probeAt = compact ? (last.probeAt > now ? last.probeAt : now + 3 * cadence) : 0;
+    store.record?.(league, now, "checking", { mode, probeAt });
     try {
       const nfl = league === "NFL";
       const roster = await read(nfl ? "nfl/roster" : "nba/index");
@@ -83,13 +92,15 @@ export async function refresh(
             store.reserve(budget);
           }
         },
+        compact,
       );
       state = "storage";
       store.publish(league, now, games);
-      store.record?.(league, now, "ok");
-    } catch {
+      store.record?.(league, now, "ok", { mode, probeAt });
+    } catch (error) {
       // Preserve the previous snapshot only through its original expiry.
-      store.record?.(league, now, state);
+      const reason = state === "processing" ? processingReason(error) : state;
+      store.record?.(league, now, state, { mode, probeAt, reason });
       console.warn(league + " refresh unavailable");
     }
   }
