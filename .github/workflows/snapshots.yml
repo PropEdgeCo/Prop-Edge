@@ -80,7 +80,14 @@ jobs:
           fi
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Refresh rendered sports comparisons"
-          bash scripts/publish-data.sh
+          echo "PUBLISH_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/publish-data
+        if: env.PUBLISH_COMMIT != ''
+        with:
+          publisher: snapshots
+          mode: ${{ vars.DATA_PUBLICATION }}
+          app-id: ${{ vars.DATA_REVIEW_APP_ID }}
+          app-key: ${{ secrets.DATA_REVIEW_APP_KEY }}
       - if: steps.cards.outcome == 'failure' || steps.lines.outcome == 'failure' || steps.nba.outcome == 'failure'
         run: exit 1
   nfl-pilot:
