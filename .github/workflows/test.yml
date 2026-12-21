@@ -3,22 +3,55 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  release-integrity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Scan tracked files and changes for exposed secrets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash scripts/quality-secrets.sh
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - run: node scripts/quality-links.cjs
+      - run: python3 scripts/quality-data.py
+      - run: node scripts/audit-projections.cjs
+  lighthouse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install chromium
+      - run: npm run test:performance
   browser-tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - run: python3 scripts/audit-history.py
       - run: python3 scripts/test-history-audit.py
       - run: python3 scripts/test-injuries.py
       - run: python3 scripts/test-publication.py
       - run: python3 scripts/test_touchdowns.py
       - run: python3 scripts/test_ehr_v2.py
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - run: node --test worker/service.test.mjs
-      - run: npm install --no-save --package-lock=false @playwright/test@1.56.1
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install browser dependencies and browsers
         run: |
           # The Microsoft package feed is unrelated to Playwright's Ubuntu dependencies.
@@ -31,8 +64,12 @@ jobs:
           done
           npx playwright install --with-deps chromium webkit
       - run: npx playwright test --retries=0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: failure()
         with:
           name: browser-test-results
-          path: test-results/
+          retention-days: 3
+          if-no-files-found: ignore
+          path: |
+            test-results/**/*-actual.png
+            test-results/**/*-diff.png

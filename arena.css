@@ -3572,3 +3572,10 @@ body:not([data-league="NFL"]) #tdDaily {display:none}
 #ehrDialog .peValues small{font-size:11px}
 #ehrDialog .peValues b{font-size:clamp(15px,4.2vw,18px)}
 #ehrDialog .peValues{grid-template-columns:1.1fr 1.2fr .7fr}
+
+/* Hold space until the schedule and first trend cards arrive. */
+#home #gamePreview:empty { min-height: 200px; }
+#home #pulse:empty { min-height: 180px; }
+@media (min-width: 720px) {
+  #home #gamePreview:empty { min-height: 110px; }
+}
