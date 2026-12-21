@@ -3706,6 +3706,7 @@ html:has(#miniSlip[open]) {overflow:hidden}
   #profileBody .featureLinks { top: 80px; }
 }
 #profileBody .featureLinks button {
+  transition: border-color .15s;
   flex: 1 1 auto;
   min-height: 40px;
   padding: 6px 9px;

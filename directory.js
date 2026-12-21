@@ -955,9 +955,14 @@ $("profileBack").onclick = () => {
     lastPlayer.button.focus({ preventScroll: true });
   }
 };
+// Restore positions for primary navigation only. Explicit search, matchup
+// and player links set their own destination and focus.
+const pageOffsets = new Map();
 const navigate = switchTab;
 switchTab = function (t) {
-  const returning = $("profile").classList.contains("active");
+  const source = document.querySelector(".content.active")?.id;
+  const returning = source === "profile";
+  if (source && !returning) pageOffsets.set(sport + "/" + source, scrollY);
   navigate(t);
   collapseSlip();
   if (
@@ -1211,7 +1216,12 @@ function setPage(page) {
 }
 document
   .querySelectorAll("[data-page]")
-  .forEach((button) => (button.onclick = () => switchTab(button.dataset.page)));
+  .forEach((button) => (button.onclick = () => {
+    const page = button.dataset.page;
+    const offset = $(page).classList.contains("active") ? 0 : pageOffsets.get(sport + "/" + page);
+    switchTab(page);
+    if (offset) window.scrollTo(0, offset);
+  }));
 setPage("home");
 
 // Compare only completed games before the slate, including when browsing history.

@@ -162,11 +162,13 @@ const builderRoster = (() => {
         (!state.unit || units[state.unit].includes(k)),
     );
   }
-  let state = {};
+  // Session only. Revalidate the selected line against fresh offers on every draw.
+  const views = new Map();
   function current(game) {
     const key = [game.league, game.date, game.away, game.home].join("/");
-    if (state.key !== key)
-      state = {
+    if (!views.has(key)) {
+      if (views.size >= 12) views.delete(views.keys().next().value);
+      views.set(key, {
         key,
         team: "",
         position: "",
@@ -175,8 +177,9 @@ const builderRoster = (() => {
         choice: "",
         category: "",
         fresh: false,
-      };
-    return state;
+      });
+    }
+    return views.get(key);
   }
   function switchTeam(game, id) {
     const s = current(game);

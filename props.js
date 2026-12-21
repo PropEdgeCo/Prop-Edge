@@ -670,11 +670,11 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
   let active = Math.max(0, $("startRange").selectedIndex);
   const selectors = [];
   if (offers.length) {
-    const books = disclosure(
-      "Compare books · " +
-        new Set(offers.map((q) => q.book)).size +
-        " available",
-    );
+    const now = Date.now();
+    const count = new Set(offers.filter(q => Date.parse(q.updatedAt) <= now &&
+      now < Date.parse(q.expiresAt)).map(q => q.bookId || q.book)).size;
+    const books = disclosure("Compare books · " +
+      (count ? count + " current" : "last verified only"));
     for (const title of ["Reference line", "Compare with", "Third line"]) {
       const select = node("select", null, "search");
       select.setAttribute("aria-label", title);

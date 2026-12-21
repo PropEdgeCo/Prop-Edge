@@ -43,3 +43,34 @@ for (const [league, name, keys, extra] of [
     await expect(page.locator('#profileBody [data-market='+keys[0]+']')).toHaveAttribute("aria-expanded","true");
   });
 }
+
+test("expired research quotes never increase the available book count",async({page})=>{
+  await page.goto("/");
+  await page.fill("#homeSearch","Josh Allen");
+  await page.locator("#homeMatches .playerLink").first().click();
+  await expect(page.locator("#profile.active .marketRow").first()).toBeVisible();
+  const expired={line:210.5,updatedAt:"2025-01-01T01:00:00Z",expiresAt:"2025-01-01T01:10:00Z"};
+  for(const [quotes,expected] of [[[expired],"last verified only"],[[expired,{line:212.5}],"1 current"]]){
+    await offers(page,quotes);
+    await page.click("#profileBody [data-market=passing_yards]");
+    await expect(page.locator(".marketDetail summary").first()).toHaveText("Compare books · "+expected);
+  }
+});
+
+test("primary navigation restores a scrolled home and keeps matchup filters separate",async({page})=>{
+  await page.setViewportSize({width:390,height:700});
+  await page.goto("/");
+  await page.waitForSelector(".pulseStats");
+  const offset = await page.evaluate(()=>{
+    const first = {league:"NFL",date:"2026-12-21",home:"KC",away:"NE"};
+    const second = {...first,home:"PHI",away:"HOU"};
+    Object.assign(builderRoster.current(first),{query:"Mahomes",position:"QB"});
+    builderRoster.current(second).query="Stroud";
+    window.scrollTo(0,150);
+    return [scrollY,builderRoster.current(first).query,builderRoster.current(first).position];
+  });
+  expect(offset).toEqual([150,"Mahomes","QB"]);
+  await page.click(".quick [data-page=games]");
+  await page.click(".quick [data-page=home]");
+  await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(offset[0]);
+});
