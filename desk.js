@@ -458,7 +458,7 @@ function renderLegs() {
   $("reviewPicks").textContent = "Review picks · " + legs.length;
   $("slipSize").parentElement.setAttribute(
     "aria-label",
-    "Open parlay builder" + (legs.length ? " · " + legs.length + " picks" : ""),
+    "Parlay " + legs.length + (legs.length === 1 ? " pick" : " picks") + " · Open parlay builder",
   );
   $("copyText").hidden = true;
   $("copyStatus").textContent = "";

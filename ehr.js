@@ -434,6 +434,10 @@ const ehr = (() => {
         };
         for (const s of [team, pos, stat]) s.onchange = redraw;
         find.oninput = () => {
+          // Invalidate pending history loads and retire old targets before the debounce.
+          ++revision;
+          feed.replaceChildren();
+          status.textContent = "Filtering players…";
           clearTimeout(expiry);
           expiry = setTimeout(redraw, 180);
         };

@@ -1,0 +1,14 @@
+{
+  "name": "propedge-quality",
+  "private": true,
+  "scripts": {
+    "test": "playwright test --retries=0",
+    "test:quality": "playwright test tests/quality.spec.js --retries=0",
+    "test:performance": "bash scripts/lighthouse-ci.sh"
+  },
+  "devDependencies": {
+    "@lhci/cli": "0.18.0",
+    "@playwright/test": "1.56.1",
+    "axe-core": "4.14.1"
+  }
+}

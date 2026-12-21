@@ -1049,14 +1049,7 @@ async function renderBoard() {
         line.prepend(node("b", teamInfo(team).code, "clubCode"));
         tile.append(line);
       }
-      tile.setAttribute(
-        "aria-label",
-        (teamNames[away] || away) +
-          " at " +
-          (teamNames[home] || home) +
-          " · " +
-          date + " · " + time,
-      );
+      tile.setAttribute("aria-description", (teamNames[away] || away) + " at " + (teamNames[home] || home) + " · " + date);
       preview.append(tile);
     }
     if (!upcoming.length) preview.textContent = "No upcoming games listed.";
@@ -1091,7 +1084,6 @@ async function renderBoard() {
         for (const team of [away, home]) {
           const b = document.createElement("button");
           b.className = "playerLink";
-          b.setAttribute("aria-label", team + " players");
           const mark = document.createElement("i");
           mark.textContent = team.slice(0, 3).toUpperCase();
           mark.style.setProperty(
@@ -1101,7 +1093,8 @@ async function renderBoard() {
           const result = document.createElement("strong");
           result.textContent =
             (team === home ? h : a) ?? (team === home ? "HOME" : "AWAY");
-          b.append(mark, teamNames[team] || team, result, "›");
+          b.append(mark, " ", teamNames[team] || team, " ", result, " ›");
+          b.setAttribute("aria-label", b.textContent + " " + team + " players");
           b.onclick = async () => {
             $("playerSearch").value = "";
             navigate("research");

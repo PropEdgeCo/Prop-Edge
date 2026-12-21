@@ -6,3 +6,4 @@ data/nfl/weekly.json
 .wrangler/
 .dev.vars*
 .env*
+.lighthouseci/

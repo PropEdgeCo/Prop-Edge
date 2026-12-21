@@ -423,6 +423,8 @@ test("player-first research, filters, NFL projection, NBA withholding and return
   await d.getByLabel("Position",{exact:true}).selectOption("QB");
   await d.getByLabel("Statistical category").selectOption("completions");
   await d.getByLabel("Find a player").fill("Mahomes");
+  await expect(d.locator(".peCard")).toHaveCount(1);
+  await expect(d.getByRole("status")).toContainText("1–1 of 1");
   await expect(card.locator(".peMarket")).toContainText(/completions/i);
   await card.getByText("Player chart").click();
   await expect(page.locator("#profileBack")).toHaveText(/EHR/);

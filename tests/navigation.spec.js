@@ -36,8 +36,10 @@ test("games, team filters, roster return and empty state", async ({ page }) => {
   await page.locator("[data-page=games]").click();
   const day = page.getByLabel("Game date");
   const board = require("../data/nfl/board.json");
-  await day.selectOption(board.find((g) => g.slice(1, 3).includes("SF"))[0]);
-  await page.getByRole("button", { name: "SF players", exact: true }).click();
+  const game = board.find((g) => g.slice(1, 3).includes("SF"));
+  await day.selectOption(game[0]);
+  const result = game[1] === "SF" ? game[3] ?? "AWAY" : game[4] ?? "HOME";
+  await page.getByRole("button", { name: "SF 49ers " + result + " › SF players", exact: true }).click();
   await expect(page.locator("#playerTitle")).toHaveText("49ers");
   await page.locator("#roleTabs").getByText("Active").click();
   await page.locator("#positionFilter").selectOption("QB");
