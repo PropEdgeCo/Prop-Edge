@@ -392,6 +392,7 @@ See [player research verification](docs/verification/v53/README.md) and EHR_PROG
 - With patched client scripts and the live Worker, WebKit received HTTP 200 with three market and three selection parameters for an NFL same-game slip and a three-game NBA slip. No wager, direct key access or provider-response archive. This confirms URL generation only. Confirm the installed app and all legs separately on an eligible device.
 
 ### v56 · Permanent quality checks
+- WebKit exposed stale clickable player results during search debounce. Retire those cards and invalidate pending responses on input. Verify the filtered count before chart navigation. Three repeated WebKit journeys passed. Model math unchanged.
 - Initial CI passed 277/279 browser tests. Reproduced font-dependent visual differences on both Chromium layouts. Use bundled Manrope on Explore players and deterministic Linux font settings in quality.spec.js. Reviewed refreshed baselines with the same 0.2% limit. See PR #55 for final run links.
 - Base 09923af5. Read AGENTS.md first and follow [the release guide](docs/quality/README.md). One focused branch, no changes to the data publishers, Worker, prices or model releases.
 - Added locked test tooling, Playwright + axe journeys, Linux visual baselines, local Lighthouse CI, redacted Gitleaks, offline link, freshness, calibration and grade checks. Browser failures retain only diagnostic PNGs. Names now match visible controls. Homepage reserves content space, prioritizes the route graphic and defers the final ordered scripts.
