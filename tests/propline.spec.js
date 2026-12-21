@@ -2,8 +2,8 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 test.use({ serviceWorkers: "block" });
 for (const league of ["NBA", "NFL"])
-  test(
-    league + " PropLine player to slip, comparison, baseline and outage",
+  for (const entry of ["matchup","player"]) test(
+    league + (entry==="matchup" ? " matchup loads Worker prices and adds directly without player search" : " PropLine player to slip, comparison, baseline and outage"),
     async ({ page }) => {
       const nba = league === "NBA";
       const index = require(
@@ -118,6 +118,29 @@ for (const league of ["NBA", "NFL"])
       );
       await page.goto("/");
       if (nba) await page.locator("#nbaLoad").click();
+      if (entry==="matchup") {
+        await page.click(".slip");
+        const card=page.locator(".slateGame").filter({hasText:"Props"}).first();
+        await expect(card).toBeVisible();
+        expect(detailRequests).toBe(0);
+        await card.click();
+        const row=page.locator(".boardPlayer").first();
+        await expect(row).toContainText(player.name);
+        await expect(page.locator('.boardMarkets [aria-pressed=true]')).toHaveAttribute("data-stat",market);
+        const pick=row.locator(".boardPick:visible").first();
+        await expect(pick).toHaveAccessibleName(/Add .*Over 20.5.*-110.*DraftKings/);
+        await pick.click();
+        expect(detailRequests).toBe(1);
+        expect(await page.evaluate(()=>legs)).toMatchObject([{
+          playerId:league+"-"+player.id, market, line:20.5, side:"Over", price:-110, book:"DraftKings"
+        }]);
+        await expect(pick).toHaveAttribute("aria-pressed","true");
+        failed=true;
+        await page.evaluate(()=>loadBooks(true));
+        await expect(page.locator(".boardPick")).toHaveCount(0);
+        await expect(page.locator("#slipSize")).toHaveText("1");
+        return;
+      }
       await page.locator("#homeSearch").fill(player.name);
       await page
         .locator("#homeMatches button")
@@ -149,6 +172,7 @@ for (const league of ["NBA", "NFL"])
         .filter({ hasText: "Props" })
         .first()
         .click();
+      await page.locator(".byPlayer").click();
       await page
         .locator('#builderLab [aria-label="Select player"]')
         .selectOption(player.id);

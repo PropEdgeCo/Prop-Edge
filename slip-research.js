@@ -418,6 +418,11 @@ const slipResearch = (() => {
   }
   return {
     bookRate,
+    async workload(p, key) {
+      const values = prior((await read(p)).games, p).slice(0,5)
+        .map(g => g.stats[key]).filter(Number.isFinite);
+      return values.length ? average(values) : null;
+    },
     async recentValues(p) {
       return prior((await read(p)).games, p).slice(0, 5)
         .map(g => g.stats[p.market]).filter(Number.isFinite);

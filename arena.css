@@ -3825,3 +3825,83 @@ html:has(#miniSlip[open]) {overflow:hidden}
 #profile #profileBody .featureLinks {padding:4px 0;margin-top:0}
 #profile #profileReports {margin:0}
 #profile #profileReports summary {min-height:44px;padding:9px 0}
+
+/* Matchup board */
+#builderLab[hidden],#parlay.reviewMode #marketBoard,
+#parlay:has(.boardGame) > .section-head,
+#parlay:has(.boardGame):not(.reviewMode) > :is(.layout,#savedSlips),
+#parlay:not(:has(.boardGame)) #builderLab {display:none}
+#parlay .boardGame {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px}
+#parlay .boardGame .jump {justify-self:start;font-size:13px;min-height:40px;padding:0}
+#parlay .boardGame h2 {text-align:center;font-size:clamp(18px,4vw,26px);margin:0;line-height:1.1}
+#parlay .boardGame .gameTime {margin:0;color:#f4cf87;font-size:11px}
+#parlayGames:has(.boardGame) {display:flex;flex-direction:column;gap:5px;margin:0}
+#parlayGames:has(.boardGame) .lineCoverage {margin:0;padding:0;font-size:12px}
+#parlayGames:has(.boardGame) .slateTeams {margin:0;gap:6px}
+#parlayGames:has(.boardGame) .slateTeams button {min-height:40px;padding:4px;font-size:12px}
+#parlayGames:has(.boardGame) .matchPlayers {margin:0;font-size:12px}
+#parlayGames:has(.boardGame) .matchPlayers summary {padding:6px 0}
+#parlay:has(.boardGame) .slipControls:not([hidden]) {position:fixed;inset:auto 12px calc(70px + env(safe-area-inset-bottom));max-width:680px;margin:auto;background:#101216;padding:5px;border:1px solid #58472d;border-radius:14px;box-shadow:0 -4px 15px #0007;z-index:15}
+#parlay:has(.boardGame) {padding-bottom:110px}
+.marketBoard {margin-block:8px 20px;min-width:0;font-variant-numeric:tabular-nums}
+.boardMarkets,.boardTools {display:flex;align-items:center;gap:4px}
+.boardMarkets {background:#17191e;padding:4px;border-radius:12px}
+.boardMarkets button,.boardTools :is(button,summary,.boardMenu) {font:inherit;font-size:13px;font-weight:750;min-width:0;min-height:42px;padding:4px;color:#d8dbe3;background:transparent;border:0;cursor:pointer;border-radius:9px}
+.boardMarkets button {flex:1 1 auto}
+.boardMarkets button[aria-pressed=true],.boardPick[aria-pressed=true]{background:#ffd079;color:#14110d}
+.boardTools {justify-content:space-between;flex-wrap:wrap;margin-bottom:4px;position:relative;border-bottom:1px solid #32353b}
+.boardTools .boardMenu {max-width:46%;color:#f4cf87}
+.boardMenu option,.boardMenu optgroup {background:#15171b;color:#fff}
+.boardFilters summary {display:flex;align-items:center;justify-content:center}
+.boardFilters[open] {order:3;width:100%;padding-bottom:8px}
+.boardFilters[open] summary {color:#ffcd72;justify-content:start}
+.boardPlayer,.boardPair {display:grid;grid-template-columns:minmax(0,1fr) repeat(2, minmax(88px,21%));align-items:center;gap:5px}
+.boardPlayer {border-bottom:1px solid #2c2f35;padding:10px 0;scroll-margin-block:100px 164px}
+.boardName,.boardPick {background:none;border:0;color:#f9f9fb;cursor:pointer;font:inherit;min-width:0;min-height:48px;scroll-margin-block:90px 164px}
+.boardName {display:flex;align-items:center;gap:9px;text-align:left;padding:0;overflow-wrap:anywhere}
+.boardName .portrait {flex:none;width:38px;height:38px;object-fit:cover;border-radius:50%;background:#202329}
+.boardName strong,.boardName small,.boardPick>* {display:block}
+.boardName strong {font-size:15px;line-height:1.25}
+.boardName small,.boardPair>span {color:#bfc4cf;font-size:12px;margin-top:2px}
+.boardName .accent,.boardAlts summary {color:#ffce7c}
+.boardPick {border:1px solid #393c44;padding:6px 1px;background:#1b1e24;border-radius:10px;font-size:13px;line-height:1.45}
+.boardPick span {color:#ffd080;font-size:13px;font-weight:750}
+.boardPick[aria-pressed=true] span {color:inherit}
+.boardPick:active {border-color:#ffce7c}
+.boardPick:hover {border-color:#d9af6f}
+.boardAlts {grid-column:1/-1;margin:0}
+.boardAlts summary {width:fit-content;margin-left:auto;font-size:12px;font-weight:700;cursor:pointer;padding:4px;min-height:26px}
+.boardPair {padding-top:6px}
+@media(max-width:480px){
+  .boardMarkets button,.boardTools :is(button,summary,.boardMenu) {font-size:12px;padding:2px}
+  .boardMarkets {gap:0;padding:2px}
+  .boardName {gap:5px}
+  .boardName .portrait {width:30px;height:30px}
+  .boardName strong {font-size:14px}
+  .boardPick {font-size:12px}
+}
+@media(max-width:360px){
+  .boardName .portrait {display:none}
+  .boardMarkets button {font-size:11px}
+  .boardPlayer,.boardPair {grid-template-columns:minmax(0,1fr) repeat(2,73px);gap:4px}
+}
+@media(min-width:850px){
+  #parlay:has(.boardGame) .slipControls:not([hidden]) {bottom:14px}
+  .boardRows {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:0 26px}
+}
+#parlay:has(.marketBoard:not([hidden])):not(:has(.boardFilters[open],.byPlayer[aria-pressed=true])) .slateTeams,
+#parlay:has(.boardPlayer):not(:has(.boardFilters[open])) .matchPlayers {display:none}
+#parlay:has(.boardGame) .lineCoverage:has(small) {font-size:12px}
+.boardAlts[open] {padding:0 6px 8px;border-radius:8px;background:#13161b}
+.boardAlts>summary {list-style:none;display:flex;align-items:center;min-height:32px}
+.boardAlts>summary::-webkit-details-marker {display:none}
+.boardAlts>summary:after {content:"＋";margin-left:5px}
+.boardAlts[open]>summary:after {content:"−"}
+.boardAlts select {font-size:16px;min-height:44px;margin:4px 0;max-width:100%}
+.boardPick {height:100%;transition:none}
+.boardPair span {overflow-wrap:anywhere}
+.boardName small.accent {color:#ffcf7d}
+@media(max-width:480px){
+  .boardPlayer,.boardPair {grid-template-columns:minmax(0,1fr) repeat(2,minmax(73px,23%))}
+  .boardPick strong {font-size:11.5px}
+}

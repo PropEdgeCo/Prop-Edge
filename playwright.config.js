@@ -13,6 +13,6 @@ module.exports = defineConfig({
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "iphone", use: { ...devices["iPhone 13"] } },
-    { name: "android", use: { ...devices["Pixel 5"] }, testMatch: /(platform|beta3|pro|ehr|builder|touchdowns|quality|discovery|freshness|slip-drawer)\.spec\.js$/ },
+    { name: "android", use: { ...devices["Pixel 5"] }, testMatch: /(platform|beta3|pro|ehr|builder|touchdowns|quality|discovery|market-board|freshness|slip-drawer)\.spec\.js$/ },
   ],
 });

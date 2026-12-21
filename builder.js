@@ -194,7 +194,7 @@ const builderRoster = (() => {
       b.setAttribute("aria-pressed", String(b.dataset.team === id));
     rosterPanel?.syncTeam?.(id);
     drawBooks($("builderLab"), liveBooks());
-    if (!$("builderLab").querySelector(".commonProps select"))
+    if (s.byPlayer && !$("builderLab").querySelector(".commonProps select"))
       rosterPanel.open = true;
   }
   function teams(game) {
@@ -553,6 +553,7 @@ const builderRoster = (() => {
     return offers;
   }
   return {
+    metadata: (league, q) => rosters.get(league)?.get(q.team + ":" + q.player),
     remember,
     shortcuts,
     role,
@@ -565,4 +566,262 @@ const builderRoster = (() => {
     positions,
     category,
   };
+})();
+
+// A market is the primary view. The player directory remains available for
+// less common markets and players outside the bounded matchup preview.
+const marketBoard = (() => {
+  const featured = {
+    NBA: {points:"Points", rebounds:"Rebounds", assists:"Assists", points_rebounds_assists:"PRA", threes:"3PM"},
+    NFL: {passing_yards:"Passing", rushing_yards:"Rushing", receiving_yards:"Receiving", receptions:"Rec", anytime_td:"TD"},
+  };
+  const meta = (g,q) => builderRoster.metadata(g.league,q);
+  function starter(g,q) {
+    const p = meta(g,q);
+    return Number(!!(p && (g.league === "NBA" ? p.started :
+      p.confirmed && p.depth?.some(d => d[2] === 1))));
+  }
+  function priority(g,p,market) {
+    if (g.league === "NBA") return 0;
+    const unit = builderRoster.category(market,g.league);
+    const roles = unit === "Individual defense" ? ["LB","CB","EDGE","S","DL","DB"] :
+      unit === "Kicking" ? ["K","P"] : unit === "Passing" ? ["QB","RB","WR","TE"] :
+      unit === "Rushing" ? ["RB","QB"] : ["WR","TE","RB","QB"];
+    const i = roles.indexOf(builderRoster.positions(meta(g,p),g.league)[0]);
+    return i < 0 ? 20 : i;
+  }
+  // Pull prices only for a small, balanced slice of this verified catalog.
+  function shortlist(game, candidates, key) {
+    const sides = [game.away,game.home].map(team => candidates.filter(p=>p.team===team)
+      .sort((a,b)=>priority(game,a,key)-priority(game,b,key) ||
+        starter(game,b)-starter(game,a) || (meta(game,b)?.records||0)-(meta(game,a)?.records||0)));
+    const ids = [];
+    for (let i=0; i<Math.max(...sides.map(s=>s.length)); i++)
+      for (const side of sides) if (side[i]) ids.push(side[i].player);
+    return ids;
+  }
+  function pick(q) {
+    const b = action("",()=>toggleBookPick(q),"boardPick");
+    b.quote = q;
+    b.dataset.side = q.side;
+    b.append(node("strong",pickLabel(q))," ",node("span",priceText(q.price)));
+    return b;
+  }
+  function bookOrder(q) {
+    return ({fanduel:1, draftkings:2, thescorebet:3})[q.bookId] || 4;
+  }
+  function pair(quotes) {
+    const groups = new Map();
+    for (const q of quotes) {
+      const key = JSON.stringify([q.event,q.bookId,q.book,q.line,q.format,q.alternate]);
+      if (!groups.has(key)) groups.set(key,[]);
+      const rows = groups.get(key);
+      let row = rows.find(r=>!r.some(p=>p.side===q.side));
+      if (!row) rows.push(row=[]);
+      row.push(q);
+    }
+    return [...groups.values()].flat().map(r=>r.sort((a,b)=>a.side.localeCompare(b.side)))
+      .sort((a,b)=>Number(!!a[0].alternate)-Number(!!b[0].alternate) ||
+        b.length-a.length || bookOrder(a[0])-bookOrder(b[0]) || a[0].book.localeCompare(b[0].book) || a[0].line-b[0].line);
+  }
+  function player(g, quotes, state) {
+    const [first,...more] = pair(quotes);
+    const q = first[0], row = node("article",null,"boardPlayer");
+    row.dataset.player = q.player;
+    const name = action("",()=>{
+      const picked = legs.find(leg=>legMatch(leg,q));
+      const selected = picked && quotes.find(candidate=>samePick(picked,candidate));
+      openOfferChart(selected || q,name,false);
+    },"boardName");
+    const pos = builderRoster.role(q);
+    const bio = node("span");
+    bio.append(node("strong",q.playerName)," ",node("small",[teamInfo(q.team).code || q.team,
+      pos !== "Other" ? pos : "",q.book,q.alternate ? "Alt" : ""].filter(Boolean).join(" · ")));
+    if (Object.hasOwn(photoYears,q.player)) name.append(portrait(q.player,q.playerName));
+    name.append(bio);
+    name.setAttribute("aria-label","Research "+bio.textContent);
+    row.append(name,...first.map(pick));
+    let model;
+    if (more.length) {
+      const extra = disclosure("Lines & books");
+      extra.firstChild.setAttribute("aria-label","Lines & books for "+q.playerName+" · alternate lines");
+      extra.className = "boardAlts";
+      const id = JSON.stringify([q.event,q.player,q.market]);
+      extra.open = state.expanded === id;
+      function populate() {
+        if (extra.childElementCount > 1) return;
+        const books = [...new Set(more.map(([p])=>p.book))];
+        const menu = node("select",null,"search");
+        menu.setAttribute("aria-label","More sportsbooks for "+q.playerName);
+        for (const book of books) menu.add(new Option(book,book));
+        if (books.includes(q.book)) menu.value=q.book;
+        const lines = node("div",null,"boardOptions");
+        const drawLines = () => {
+          const groups = more.filter(([p])=>p.book===menu.value);
+          lines.replaceChildren();
+          const cut = node("select",null,"search");
+          cut.setAttribute("aria-label","Alternate line for "+q.playerName);
+          for (const [i,[p]] of groups.entries())
+            cut.add(new Option(thresholdLabel(p)+(p.alternate?" · Alt":" · Main"),String(i)));
+          const line = node("div",null,"boardPair");
+          const update = () => {
+            const group = groups[Number(cut.value)];
+            line.replaceChildren(node("span",group[0].book+(group[0].alternate?" · Alt":"")), ...group.map(pick));
+            updateBookButtons();
+            showModel();
+          };
+          cut.onchange=update;
+          if (groups.length>1) lines.append(cut);
+          lines.append(line);
+          update();
+        };
+        menu.onchange=drawLines;
+        if (books.length>1) extra.append(menu);
+        extra.append(lines);
+        drawLines();
+      }
+      if (extra.open) populate();
+      extra.ontoggle = () => {
+        if (!extra.isConnected) return;
+        if (extra.open) {
+          state.expanded = id;
+          populate();
+          updateBookButtons();
+          for (const other of $("marketBoard").querySelectorAll(".boardAlts[open]"))
+            if (other!==extra) other.open=false;
+          showModel();
+        } else if (state.expanded === id) state.expanded = "";
+      };
+      row.append(extra);
+    }
+    const leg = bookedLeg(q);
+    function showModel() {
+      if (!row.isConnected || !model) return;
+      for (const b of row.querySelectorAll(".boardPick")) {
+        const hit = lineModel.hit(model,b.quote);
+        if (hit && !b.querySelector("small")) {
+          b.append(" ",node("small","EHR "+hit));
+          b.setAttribute("aria-label",b.getAttribute("aria-label")+" EHR "+hit);
+        }
+      }
+    }
+    slipResearch.projected(leg).then(result=>{
+      model = result;
+      if (Number.isFinite(result.estimate)) {
+        bio.append(" ",node("small","PE projection "+lineModel.fmt(result.estimate),"accent"));
+        name.setAttribute("aria-label","Research "+bio.textContent);
+      }
+      showModel();
+    }).catch(()=>{});
+    return row;
+  }
+
+  function draw(game, offers) {
+    const root = $("marketBoard");
+    const panel = $("builderLab");
+    root.hidden = !game;
+    root.replaceChildren();
+    panel.hidden = true;
+    if (!game) return;
+    const s = builderRoster.current(game), league = game.league;
+    panel.hidden = !s.byPlayer;
+    const now = Date.now();
+    const live = offers.filter(q=>Date.parse(q.expiresAt)>now &&
+      q.event===quoteEvent(q)?.id && builderRoster.category(q.market,league)!=="Team defense");
+    const keys = orderedMarkets(live.map(q=>q.market),league);
+    const labels = featured[league];
+    const defaults = Object.keys(labels);
+    const catalog=propLine.players(game);
+    const key = s.stat || (catalog.length ? defaults[0] : defaults.find(k=>keys.includes(k)) || keys[0] || defaults[0]);
+    const tools = node("div",null,"boardTools");
+    const toggle = action(s.byPlayer ? "‹ Markets" : "By player",()=>{
+      s.byPlayer=!s.byPlayer;
+      drawBooks(panel,liveBooks());
+      root.querySelector(".byPlayer").focus({preventScroll:true});
+    },"jump byPlayer");
+    toggle.setAttribute("aria-pressed",String(!!s.byPlayer));
+    if (s.byPlayer) {root.append(toggle);return;}
+    const nav = node("div",null,"boardMarkets");
+    function select(k) {
+      s.stat=k;
+      s.expanded="";
+      drawBooks(panel,liveBooks());
+      (root.querySelector('[data-stat="'+CSS.escape(k)+'"]') || root.querySelector("select"))?.focus({preventScroll:true});
+    }
+    for (const k of defaults) {
+      const chip = action(labels[k],()=>select(k));
+      chip.dataset.stat=k;
+      chip.setAttribute("aria-pressed",String(k===key));
+      chip.title=marketLabel(k);
+      nav.append(chip);
+    }
+    root.append(nav);
+    const menu = node("select",null,"boardMenu");
+    menu.setAttribute("aria-label","All markets");
+    menu.add(new Option("All markets",""));
+    if (league === "NFL") {
+      for (const [label,group,k] of [["Defense","Individual defense","def_tackles_solo"],["Special teams","Kicking","field_goals"]])
+        menu.add(new Option(label, "@"+(keys.find(x=>builderRoster.category(x,league)===group)||k)));
+    }
+    fillMarkets(menu,keys.filter(k=>!defaults.includes(k)),league,"",defaults);
+    if (!keys.includes(key) && !defaults.includes(key)) menu.add(new Option(marketLabel(key),key));
+    menu.value=defaults.includes(key)?"":key;
+    menu.onchange=()=>select(menu.value.replace(/^@/,"")||defaults[0]);
+    const filters = disclosure("Filters");
+    filters.className="boardFilters";
+    filters.open=!!s.options;
+    filters.ontoggle=()=>{if(filters.isConnected)s.options=filters.open;};
+    const book=node("select",null,"search");
+    book.setAttribute("aria-label","Filter sportsbook");
+    book.add(new Option("All books",""));
+    for (const label of [...new Set(live.map(q=>q.book))].sort()) book.add(new Option(label,label));
+    if (s.book && ![...book.options].some(o=>o.value===s.book)) book.add(new Option(s.book,s.book));
+    book.value=s.book||"";
+    book.onchange=()=>{s.book=book.value;drawBooks(panel,liveBooks());};
+    filters.append(book,builderRoster.controls(league,s,()=>drawBooks(panel,liveBooks())));
+    if (s.book||s.unit||s.position) filters.firstChild.textContent="Filters •";
+    tools.append(menu,filters,toggle);
+    const unit = builderRoster.category(key,league);
+    root.append(tools);
+    const list=node("div",null,"boardRows");
+    root.append(list);
+    const grouped = new Map();
+    for (const q of live) {
+      if (q.market!==key || (s.team && s.team!==q.team) || (s.book && s.book!==q.book) ||
+          !builderRoster.group(meta(game,q),league,s)) continue;
+      const id = groupKey(q);
+      if (!grouped.has(id)) grouped.set(id,[]);
+      grouped.get(id).push(q);
+    }
+    const rows=[...grouped.values()].sort(([a],[b])=>starter(game,b)-starter(game,a) ||
+      priority(game,a,key)-priority(game,b,key));
+    const rendered = rows.map(group=>player(game,group,s));
+    list.append(...rendered);
+    updateBookButtons();
+    // Reorder only before interaction, never move a target under a pointer.
+    const work = unit==="Individual defense" ? "defense_snaps" : unit==="Kicking" ? "st_snaps" : league==="NBA" ? "field_goal_attempts" : key==="passing_yards" ? "attempts" :
+      key==="rushing_yards" ? "carries" : ["receiving_yards","receptions"].includes(key) ? "targets" : "offense_snaps";
+    let interacted = false;
+    for (const e of ["pointerdown","focusin","pointermove"]) list.addEventListener(e,()=>{interacted=true;},{once:true});
+    Promise.all(rows.map(([q])=>slipResearch.workload(bookedLeg(q),work).catch(()=>null))).then(values=>{
+      if (interacted || !list.isConnected || !rows.length) return;
+      const order = rows.map((_,i)=>i).sort((a,b)=>starter(game,rows[b][0])-starter(game,rows[a][0]) ||
+        (values[b]??-1)-(values[a]??-1));
+      if (order.some((n,i)=>n!==i)) list.append(...order.map(i=>rendered[i]));
+    });
+    const ids=shortlist(game,catalog,key);
+    const pending=propLine.preview(game,ids,s.stat);
+    if (pending==="limited")
+      list.append(node("small","Matchup preview limited · retry in a minute.","muted"));
+    if (propLine.coverage(league).state==="rate limited")
+      list.append(node("small","PropLine temporarily limited. Retry in a minute.","muted"));
+    if (!rows.length) {
+      const msg = node("p",pending===true?"Checking prices…":"No current "+marketLabel(key).toLowerCase()+" lines"+(s.book||s.unit||s.team||s.position?" with these filters.":"."),"muted");
+      msg.setAttribute("role","status");
+      list.append(msg);
+    }
+    if (ids.length && pending!==true && (ids.length>8 || !rows.length))
+      root.append(action(pending==="limited" || ids.length<=8 ? "Retry prices" : "Next players",()=>propLine.preview(game,ids,s.stat,true),"jump boardMore"));
+  }
+  return {draw};
 })();
