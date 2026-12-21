@@ -401,7 +401,8 @@ async function openDirectory(league) {
 
 const positionFilter = $("positionFilter"),
   sortBy = $("rosterSort");
-let group = "all",
+let defaultNbaGroup = null,
+  group = "all",
   unit = "All",
   lastPlayer;
 function roles(p) {
@@ -481,6 +482,7 @@ function rosterOptions(players, nba) {
     tabs.push(["active", nba ? "Last game" : "Active"]);
   tabs.push(["all", "All"]);
   makeTabs("roleTabs", tabs, group, (key) => {
+    defaultNbaGroup = null;
     group = key;
     if (key === "active" || key === "all") unit = "All";
     positionFilter.value = "";
@@ -494,6 +496,7 @@ function rosterOptions(players, nba) {
       ]
     : ["All", "Offense", "Defense", "Special"].map((x) => [x, x]);
   makeTabs("unitTabs", units, unit, (x) => {
+    defaultNbaGroup = null;
     unit = x;
     positionFilter.value = "";
   });
@@ -524,6 +527,7 @@ function chooseTeam() {
       : squad.some((p) => p.confirmed)
         ? "active"
         : "all";
+  defaultNbaGroup = team && directory.league === "NBA" ? group : null;
   unit =
     first &&
     directory.league === "NFL" &&
@@ -567,6 +571,7 @@ function displayTeams(league) {
   }
 }
 function resetRoster() {
+  defaultNbaGroup = null;
   browseAll = false;
   group = "all";
   unit = "All";
@@ -913,7 +918,12 @@ function drawDirectory(more = false) {
 $("morePlayers").onclick = () => drawDirectory(true);
 $("recentOnly").onchange = () => drawDirectory();
 teamFilter.onchange = chooseTeam;
-$("playerSearch").addEventListener("input", () => drawDirectory());
+$("playerSearch").addEventListener("input", (event) => {
+  // Last game's starters are a browsing default. Respect explicit role filters.
+  if (defaultNbaGroup && teamFilter.value && directory?.league === "NBA")
+    group = event.target.value.trim() ? "all" : defaultNbaGroup;
+  drawDirectory();
+});
 $("playerSearch").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.isComposing && results.childElementCount === 1)
     results.firstElementChild.click();
