@@ -202,6 +202,7 @@ const propLine = (() => {
             home: g.home,
             startsAt: g.startsAt,
             until: catalog.at + 600000,
+            spread: g.spread,
             players: [],
           };
           for (const player of new Set(g.ids)) {
@@ -345,7 +346,7 @@ const propLine = (() => {
             }
             event.offers = other.concat(...buckets.values());
           }
-          if (game.players.length) list.push(game);
+          if (game.players.length || game.spread) list.push(game);
         }
         next.set(league, list);
       }),
@@ -400,7 +401,7 @@ const propLine = (() => {
       : age >= 600000
         ? "stale"
         : states.get(league) || "unavailable";
-    const games = board(league);
+    const games = board(league).filter(g=>g.players.length);
     return {
       state,
       at,

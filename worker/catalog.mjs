@@ -87,7 +87,7 @@ export function oddsURL(league) {
   );
   url.searchParams.set(
     "markets",
-    Object.keys(markets[league])
+    "spreads," + Object.keys(markets[league])
       .map((k) => "player_" + k)
       .join(","),
   );

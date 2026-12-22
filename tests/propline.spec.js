@@ -2,9 +2,11 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 test.use({ serviceWorkers: "block" });
 for (const league of ["NBA", "NFL"])
-  for (const entry of ["matchup","player"]) test(
-    league + (entry==="matchup" ? " matchup loads Worker prices and adds directly without player search" : " PropLine player to slip, comparison, baseline and outage"),
+  for (const entry of ["matchup","player","spread"]) test(
+    league + (entry==="spread" ? " pregame spread across Home, Games and Parlay" : entry==="matchup" ? " matchup loads Worker prices and adds directly without player search" : " PropLine player to slip, comparison, baseline and outage"),
     async ({ page }) => {
+      const spread = entry === "spread";
+      if (spread) await page.clock.install();
       const nba = league === "NBA";
       const index = require(
         nba ? "../data/nba/index.json" : "../data/nfl/roster.json",
@@ -62,6 +64,7 @@ for (const league of ["NBA", "NFL"])
       let detailRequests = 0;
       let failed = false,
         expanded = false;
+      const quote = { book:"fanduel", homePoint:nba ? -3.5 : 2, at:Date.now()-310000 };
       await page.route(
         "https://propedge-api-sky-f722.fixture.workers.dev/**",
         (r) => {
@@ -108,7 +111,7 @@ for (const league of ["NBA", "NFL"])
               status: "current",
               games:
                 path === "/v1/" + league
-                  ? [{ ...game, ids: [player.id] }]
+                  ? [{ ...game, ids: spread ? [] : [player.id], ...(spread ? {spread:quote} : {}) }]
                   : path === "/v1/" + league + "/" + player.id
                     ? [detail]
                     : [],
@@ -118,6 +121,29 @@ for (const league of ["NBA", "NFL"])
       );
       await page.goto("/");
       if (nba) await page.locator("#nbaLoad").click();
+      if (spread) {
+        const expected = "Spread · " + (nba ? "LAL −3.5" : "CHI −2") + " · FanDuel · Delayed";
+        const home = page.locator("#gamePreview .matchSpread").first();
+        await expect(home).toHaveText(expected);
+        await expect(home).toBeVisible();
+        for (const width of [320,390,430,768,1280]) {
+          await page.setViewportSize({width,height:820});
+          expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        }
+        await home.click();
+        await expect(page.locator(".matchState .matchSpread").first()).toHaveText(expected);
+        await page.click(".slip");
+        const card = page.locator(".slateGame").first();
+        await expect(card.locator(".matchSpread")).toHaveText(expected);
+        await expect(card).not.toContainText("Props");
+        await card.click();
+        const bar = page.locator(".boardGame .matchSpread");
+        await expect(bar).toHaveText(expected);
+        expect(detailRequests).toBe(0);
+        await page.clock.fastForward(300000);
+        await expect(bar).toBeHidden();
+        return;
+      }
       if (entry==="matchup") {
         await page.click(".slip");
         const card=page.locator(".slateGame").filter({hasText:"Props"}).first();

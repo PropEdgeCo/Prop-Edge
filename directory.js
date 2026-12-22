@@ -1069,6 +1069,7 @@ async function renderBoard() {
       }
       tile.setAttribute("aria-description", (teamNames[away] || away) + " at " + (teamNames[home] || home) + " · " + date);
       const game = {league, date, away, home};
+      tile.append(spreadLabel(game));
       const props = action("Props", () => {
         const returning = matchGame(chosenGame, game);
         switchTab("parlay");
@@ -1085,6 +1086,7 @@ async function renderBoard() {
     }
     if (!upcoming.length) preview.textContent = "No upcoming games listed.";
     $("gamePreview").replaceChildren(preview);
+    if (propLine.enabled && upcoming.length) loadBooks(false, true);
     days.onchange = () => {
       gameDays[league] = days.value;
       list.replaceChildren();
@@ -1112,6 +1114,7 @@ async function renderBoard() {
             ? "Score unavailable"
             : "Scheduled";
         state.append(node("span", gameTime({ league, date, away, home }), "gameTime"));
+        if (!final) state.append(spreadLabel({league,date,away,home}));
         row.append(state);
         for (const team of [away, home]) {
           const b = document.createElement("button");

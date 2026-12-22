@@ -430,3 +430,8 @@ See [player research verification](docs/verification/v53/README.md) and EHR_PROG
 - Production NBA returned stale after processing failures at 23:30 and 23:35 UTC. NFL refreshed. The main-only aggregate check 50926852314 reproduced HTTP 200 followed by NBA processing failure with 416 requests remaining. It did not expose the exact cause. Historical stats were separate.
 - Worker uses the next reserved slot for a narrower NBA request and probes the full catalog after 15 minutes. No extra fetches, quota changes, client changes or renewal of old data. See worker/README.md for operations and rollback.
 - node --test worker/service.test.mjs passed 22 cases. node scripts/quality-links.cjs passed. PR checks cover the browser suite. No UI change. Pending owner approval, Cloudflare authorization and live verification after deployment. GitHub Pages cannot deploy this Worker.
+
+### v60 · Pregame matchup spreads
+
+- Home, Games, builder slate and selected game show the favorite, points and reference book or pick’em. The reference is delayed after five minutes and disappears at ten minutes or kickoff. No estimate or moneyline conversion. Home reuses the existing cached board loader when enabled.
+- Worker tests passed 23/23. Desktop and iPhone WebKit passed four spread journeys using local fixtures. The screenshots in docs/spreads61 are labeled test examples. See the PR for final CI and rollout status. Confirm live coverage after approval, including NBA priority mode. No changes to player math, credential access or scheduled request counts.
