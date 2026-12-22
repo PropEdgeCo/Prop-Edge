@@ -57,6 +57,7 @@ test("API key confined to header on a fixed host, no redirects", async () => {
       calls++;
       assert.equal(url.origin, "https://api.prop-line.com");
       assert.equal(url.pathname, "/v1/sports/basketball_nba/odds");
+      assert.ok(["spreads","player_points"].every(k=>url.searchParams.get("markets").split(",").includes(k)));
       assert.equal(opts.headers["X-API-Key"], "private");
       assert.equal(opts.redirect, "manual");
       assert.ok(opts.signal);
@@ -621,4 +622,41 @@ test("priority failure cannot trap future NBA refreshes or bypass provider stops
   assert.equal(last.state,"paused");
   await tick(now+300000);
   assert.equal(calls.length,2);
+});
+
+test("main spread stays separate from player listings and expires independently", () => {
+  const at = now - 450000;
+  const last_update = new Date(at).toISOString();
+  function spread(point) {
+    return event(["Los Angeles Lakers","Boston Celtics"].map((name,i) => ({
+      name, price:-110, point:i ? -point : point, last_seen_at:last_update,
+    })),{key:"spreads",last_update});
+  }
+  for (const homePoint of [-3.5,0,2]) {
+    const game = normalize(spread(homePoint),ctx,now);
+    const snapshot = {at:now,games:[game]};
+    const [summary] = select(snapshot,null,now).games;
+    assert.deepEqual(summary.spread,{homePoint,at,book:"draftkings"});
+    assert.deepEqual(summary.ids,[]);
+    assert.deepEqual(select(snapshot,null,now+150000).games,[]);
+  }
+  const e = event();
+  e.bookmakers[0].markets.push(spread(-4).bookmakers[0].markets[0]);
+  e.bookmakers.push({...spread(1).bookmakers[0],key:"fanduel"});
+  const games = [normalize(e,ctx,now)];
+  assert.equal(games[0].spread.book,"fanduel");
+  assert.equal(games[0].spread.homePoint,1);
+  const [detail] = select({at:now,games},player.id,now).games;
+  assert.equal(detail.offers.length,1);
+  assert.ok(!("spread" in detail));
+  for (const change of [
+    m=>m.period="q1", m=>m.line_type="alternate", m=>m.suspended_at=stamp,
+    m=>m.outcomes.pop(), m=>m.outcomes[0].name="Other", m=>m.outcomes[1].point=1,
+    m=>m.outcomes[0].last_seen_at=stamp, m=>m.outcomes[0].price=null,
+    m=>m.outcomes[0].line_type="alternate",
+  ]) {
+    const bad = spread(3);
+    change(bad.bookmakers[0].markets[0]);
+    assert.equal(normalize(bad,ctx,now),undefined);
+  }
 });

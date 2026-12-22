@@ -3905,3 +3905,17 @@ html:has(#miniSlip[open]) {overflow:hidden}
   .boardPlayer,.boardPair {grid-template-columns:minmax(0,1fr) repeat(2,minmax(73px,23%))}
   .boardPick strong {font-size:11.5px}
 }
+
+.matchSpread:not([hidden]) {
+  display:block;
+  grid-column:1/-1;
+  color:#ffda86;
+  font:600 0.8125rem/1.45 system-ui,sans-serif;
+  letter-spacing:normal;
+  text-transform:none;
+  white-space:normal;
+  margin-top:4px;
+}
+.matchState .matchSpread {flex-basis:100%}
+#gamePreview .previewGame .matchSpread {grid-row:3}
+#slipTools #refreshFD, #slipTools #transferBook {order:-1;flex-basis:100%}

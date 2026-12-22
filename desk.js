@@ -574,7 +574,7 @@ $("reviewPicks").onclick = () => {
   $("builderLab").open = false;
   $("parlay").classList.add("reviewMode");
   $("selectionHead").scrollIntoView({ block: "center" });
-  ($("makeParlay").hidden ? $("copyPicks") : $("makeParlay")).focus({
+  ["makeParlay","transferBook","refreshFD","copyPicks"].map(id=>$(id)).find(b=>!b.hidden)?.focus({
     preventScroll: true,
   });
 };
@@ -639,7 +639,8 @@ function handoffHint() {
       p.bookId !== "fanduel"
         ? "Choose FanDuel"
         : legStatus(p) ||
-          (pickDestination(p)?.kind !== "selection"
+          (liveBooks().some(q=>samePick(p,q) && q.canLink && p.matchup===eventLabel(quoteEvent(q))) ? "" :
+          pickDestination(p)?.kind !== "selection"
             ? "No FanDuel selection link"
             : "");
     if (reason)
@@ -674,6 +675,9 @@ function resetHandoff() {
     );
   }
   $("makeParlay").hidden = !ready;
+  $("refreshFD").hidden = ready || !$("transferBook").hidden || !propLine.enabled ||
+    !legs.length || !legs.every(p=>p.bookId==="fanduel") ||
+    legs.every(p=>pregameClosed(p));
   $("copyPicks").dataset.mode = ready ? "link" : "text";
   $("copyPicks").textContent = ready
     ? "Copy FanDuel link"

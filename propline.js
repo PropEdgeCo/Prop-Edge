@@ -132,12 +132,13 @@ const propLine = (() => {
   async function sync(primary, browsing = false, shared = []) {
     if (!enabled) return primary;
     const serial = ++generation;
-    const wanted = new Set(asked);
+    const wanted = new Set();
     for (const leg of legs) {
       const id = leg.playerId?.replace?.(/^([A-Z]{3})-/, "$1/");
       if (/^(NBA\/\d{1,10}|NFL\/\d{2}-\d{7})$/.test(id)) wanted.add(id);
     }
     for (const path of shared) wanted.add(path);
+    for (const path of asked) wanted.add(path);
     if (previewBatch) {
       previewBatch.away = !chosenGame || !matchGame(previewBatch.game, chosenGame) ||
         !$("parlay").classList.contains("active") || builderRoster.current(chosenGame).byPlayer;
@@ -202,6 +203,7 @@ const propLine = (() => {
             home: g.home,
             startsAt: g.startsAt,
             until: catalog.at + 600000,
+            spread: g.spread,
             players: [],
           };
           for (const player of new Set(g.ids)) {
@@ -345,7 +347,7 @@ const propLine = (() => {
             }
             event.offers = other.concat(...buckets.values());
           }
-          if (game.players.length) list.push(game);
+          if (game.players.length || game.spread) list.push(game);
         }
         next.set(league, list);
       }),
@@ -400,7 +402,7 @@ const propLine = (() => {
       : age >= 600000
         ? "stale"
         : states.get(league) || "unavailable";
-    const games = board(league);
+    const games = board(league).filter(g=>g.players.length);
     return {
       state,
       at,

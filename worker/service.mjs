@@ -112,13 +112,15 @@ export function select(snapshot, id, now = Date.now(), internal=false) {
   const result = [];
   for (const g of games) {
     if (!(Date.parse(g.startsAt) > now)) continue;
-    const { players, expires, ...fixture } = g;
+    const { players, expires, spread, ...fixture } = g;
     const valid = (r) => r[5] <= now && now - r[5] < 600000;
     if (!id) {
       const ids = expires
         ? Object.keys(expires).filter((p) => expires[p] > now)
         : Object.keys(players).filter((p) => players[p].some(valid));
-      if (ids.length) result.push({ ...fixture, ids });
+      if (spread && spread.at <= now && now-spread.at < 600000)
+        fixture.spread = { book:spread.book, homePoint:spread.homePoint, at:spread.at };
+      if (ids.length || fixture.spread) result.push({ ...fixture, ids });
     } else {
       const offers = players[id]
         ?.filter(valid)

@@ -268,6 +268,7 @@ function refreshBooks() {
   if (propLine.enabled) drawLabQuotes();
   clearTimeout(expiryWatch);
   drawSchedule();
+  refreshSpreads();
   const offers = liveBooks();
   for (const panel of document.querySelectorAll(".bookLab"))
     drawBooks(panel, offers, true);
@@ -742,6 +743,7 @@ function legMatch(p, q) {
 function samePick(p, q) {
   return (
     legMatch(p, q) &&
+    (!p.providerStart || (p.providerStart === q.providerStart && p.alternate === q.alternate)) &&
     p.format === q.format &&
     p.line === q.line &&
     p.side === q.side &&
@@ -763,6 +765,7 @@ function bookedLeg(q) {
     book: q.book,
     bookId: q.bookId,
     selectionKey: selectionKey(q),
+    ...(q.providerStart ? {providerStart:q.providerStart, alternate:q.alternate} : {}),
     event: q.event,
     matchup: eventLabel(quoteEvent(q)),
     price: q.price,
@@ -846,10 +849,23 @@ function updateBookButtons() {
 function priceText(price) {
   return Number.isFinite(price) ? (price > 0 ? "+" : "") + price : "";
 }
+function pregameClosed(p) {
+  if (p.bookId !== "fanduel") return false;
+  if (p.providerStart) return Date.parse(p.providerStart) <= Date.now();
+  // Drafts saved before v60 have only a fixture label and event ID.
+  const time = scheduleTimes.get(p.playerId?.split?.("-")[0])?.get(p.matchup);
+  if (!/^\d{2}:\d{2}$/.test(time)) return false;
+  const day = p.matchup.split(" · ").at(-1);
+  const options = {timeZone:"America/New_York"};
+  const now = new Date();
+  const today = now.toLocaleDateString("sv-SE", options);
+  return day < today || (day === today && time <= now.toLocaleTimeString("sv-SE", options));
+}
 function legStatus(p) {
   if (legReport(p)?.status === "Out") return "Reported out · review pick";
   if (!p.book) return "No verified sportsbook offer";
-  if (!(Date.parse(p.expiresAt) > Date.now())) return "Stale · check book";
+  if (pregameClosed(p)) return "Pregame closed · scheduled start reached";
+  const expired = !(Date.parse(p.expiresAt) > Date.now());
   const offers = liveBooks().filter(
     (q) =>
       legMatch(p, q) &&
@@ -864,7 +880,20 @@ function legStatus(p) {
     (atLine.length > 1 || atLine.some((q) => q.requiresSelection))
   )
     return "Choose the exact FanDuel offer in Edit pick";
+  if (expired) {
+    if (p.bookId === "fanduel" && atLine.length === 1) {
+      const [q] = atLine;
+      if (q.price !== p.price && samePick({...p,price:q.price},q) &&
+          p.matchup === eventLabel(quoteEvent(q)) && Date.parse(q.updatedAt) <= Date.now() &&
+          Date.now()-Date.parse(q.updatedAt) < 300000)
+        return "Price changed · review";
+    }
+    return "Stale · check book";
+  }
   if (offers.some((q) => samePick(p, q))) return "";
+  if (p.providerStart && atLine.length && !atLine.some(q =>
+    p.providerStart === q.providerStart && p.alternate === q.alternate))
+    return "Selection changed · review";
   if (
     p.selectionKey &&
     atLine.length &&
@@ -1246,13 +1275,14 @@ function drawSchedule() {
     const matchup = node("div",null,"guidedMatchup");
     for (const [team,role] of [[g.away,"Away"],[g.home,"Home"]]) {
       const side = node("div",null,"guidedTeam");
-      side.append(node("span",team,"guidedTeamCode"),node("strong",teamNames[team]||team),node("small",role));
+      side.append(node("span",teamInfo(team).code,"guidedTeamCode"),node("strong",teamNames[team]||team),node("small",role));
       matchup.append(side);
     }
     const count = new Set([...activeOffers.filter(q=>matchGame(quoteEvent(q),g)), ...propLine.players(g)].map(q=>q.player)).size;
     const footer = node("div",null,"guidedGameFooter");
     footer.append(node("small",selected?"Selected · Change game":priced(g)?"Props ›":g.score||"Research ›",priced(g)?"accent":"muted"),node("small",count?count+" listed players":"Player profiles available"));
     card.append(node("span", gameTime(g), "gameTime"), matchup,footer);
+    if (!g.score) card.append(spreadLabel(g));
     list.append(card);
   }
   if (chosenGame) {
@@ -1265,6 +1295,7 @@ function drawSchedule() {
 
     const bar = node("div", null, "boardGame");
     bar.append(back, title, node("span", gameTime(chosenGame), "gameTime"));
+    if (!chosenGame.score) bar.append(spreadLabel(chosenGame));
     root.replaceChildren(bar, status, links, roster);
   }
 }
@@ -1448,3 +1479,49 @@ async function checkLineRevision() {
 }
 setInterval(checkLineRevision, 20000);
 document.addEventListener("visibilitychange", checkLineRevision);
+
+// One display-only pregame reference per matchup. No player or price requests.
+let spreadTimer, spreadWake = Infinity;
+function spreadLabel(game) {
+  const el = node("span", null, "matchSpread");
+  el.game = game;
+  paintSpread(el);
+  return el;
+}
+function refreshSpreads() {
+  document.querySelectorAll(".matchSpread").forEach(paintSpread);
+}
+function paintSpread(el) {
+  const game = el.game;
+  el.hidden = true;
+  el.textContent = "";
+  if (!game) return;
+  const matches = propLine.board(game.league).filter(g => matchGame(g, game));
+  if (matches.length !== 1) return;
+  const [fixture] = matches;
+  const q = fixture.spread;
+  const books = {fanduel:"FanDuel", draftkings:"DraftKings", thescorebet:"theScore Bet"};
+  if (!q || !Object.hasOwn(books,q.book) || !Number.isSafeInteger(q.at) ||
+      !Number.isFinite(q.homePoint) || !Number.isSafeInteger(q.homePoint*2)) return;
+  const age = Date.now() - q.at;
+  if (age < 0 || age >= 600000) return;
+  const team = q.homePoint < 0 ? game.home : game.away;
+  const points = Math.abs(q.homePoint);
+  const line = points ? teamInfo(team).code + " −" + points : "Pick’em";
+  const delayed = age >= 300000 || propLine.coverage(game.league).state === "delayed";
+  const description = points ? (teamNames[team] || team) + " favored by " + points +
+    (points === 1 ? " point" : " points") : "Neither team favored";
+  el.textContent = "Spread · " + line + " · " + books[q.book] + (delayed ? " · Delayed" : "");
+  el.title = description + " · Updated " + new Date(q.at).toLocaleTimeString();
+  el.hidden = false;
+  const wake = Math.min(fixture.until, Date.parse(fixture.startsAt), q.at + (age < 300000 ? 300000 : 600000));
+  if (wake < spreadWake) {
+    clearTimeout(spreadTimer);
+    spreadWake = wake;
+    spreadTimer = setTimeout(() => {
+      spreadWake = Infinity;
+      refreshSpreads();
+    }, Math.max(1,wake-Date.now()+1));
+  }
+}
+document.addEventListener("visibilitychange", refreshSpreads);

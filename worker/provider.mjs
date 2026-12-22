@@ -83,6 +83,33 @@ export function indexRoster(league, roster, fixtures) {
   }
   return { league, players, aliases, inactive, fixtures, byId, external };
 }
+// A spread must be one complete, opposing pair from the same book delivery.
+// Keep only a display reference. Never expose raw outcomes or convert to a leg.
+function mainSpread(e, now) {
+  for (const book of ["fanduel", "draftkings", "thescorebet"]) {
+    const matches = e.bookmakers.filter(b => b.key === book);
+    if (matches.length !== 1) continue;
+    const [b] = matches;
+    if (b.fee_rule || b.same_prices_as || !Array.isArray(b.markets)) continue;
+    const candidates = b.markets.filter(m => m.key === "spreads" &&
+      m.period == null && (m.line_type ?? "main") === "main" && !m.suspended_at);
+    if (candidates.length !== 1) continue;
+    const [m] = candidates;
+    const at = Date.parse(m.last_update);
+    if (!(at <= now && now-at < 600000) || !Array.isArray(m.outcomes)) continue;
+    const pair = m.outcomes.filter(o => o && (o.line_type ?? "main") === "main" &&
+      Date.parse(o.last_seen_at) === at);
+    if (pair.length !== 2 || !pair.every(o =>
+      Number.isSafeInteger(o.price) && Math.abs(o.price) >= 100 &&
+      !o.dfs_odds_type && o.payout_multiplier == null && o.allowed_wager_types == null &&
+      Number.isFinite(o.point) && Number.isSafeInteger(o.point*2))) continue;
+    const home = pair.find(o => o.name === e.home_team);
+    const away = pair.find(o => o.name === e.away_team);
+    if (home && away && home.point === -away.point)
+      return {book, homePoint:home.point, at};
+  }
+}
+
 export function normalize(e, ctx, now) {
   const note = (reason) => {
     if (ctx.audit) ctx.audit[reason] = (ctx.audit[reason] || 0) + 1;
@@ -242,8 +269,10 @@ export function normalize(e, ctx, now) {
     const values = [...rows.values()].filter((r) => r[4] != null);
     if (values.length) entries.push([id, values]);
   }
-  if (entries.length)
+  const spread = mainSpread(e, now);
+  if (entries.length || spread)
     return {
+      ...(spread ? {spread} : {}),
       league,
       date,
       away,

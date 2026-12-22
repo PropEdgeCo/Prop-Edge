@@ -51,3 +51,9 @@ The [documented odds endpoint](https://prop-line.com/openapi.json) accepts a com
 Inspect last.mode, last.state, last.reason and last.probeAt on the existing league route from the Pages origin. These describe the latest attempt. Check status and at separately to verify what is actually being served. An HTTP 200 alone is insufficient. The operator check on main continues to request the full catalog and now reports a fixed error category. Do not print raw exceptions or payloads.
 
 After authorized deployment, monitor the first eligible tick and the next full probe, verify a current named player and check NFL independently. A failure affecting both scopes still expires normally. No schema migration or DNS changes. To roll back, restore the previous Worker version and verify a fresh scheduled snapshot. The previous version ignores extra refresh metadata.
+
+### Pregame matchup spread
+
+The [documented odds markets](https://prop-line.com/docs) include `spreads`. Request it with player props on the existing schedule, including priority mode. No extra upstream calls or paid services. The league summary may contain one display-only full-game reference from FanDuel, DraftKings or theScore Bet in that order. Require a matching fixture and two opposing main lines from the same update. Only book, signed home points and observation time leave the Worker. A spread-only game has an empty player list. Omit unavailable, ambiguous, suspended, expired and started markets. Never use this for model inputs, slip transfer or sportsbook ranking.
+
+After approval publish the Worker, check real pairs and player counts in both scheduled refreshes, then verify the v60 shell. Watch the existing event size and storage limits. No migration required. Restore the previous Worker version and revert the frontend with a new cache version if necessary.
