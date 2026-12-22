@@ -338,3 +338,55 @@ test("FanDuel uses the source kickoff and copies only the unchanged whole slip",
   });
   await expect(page.locator("#transferBook")).toContainText("Refresh FanDuel");
 });
+
+for (const [id,book] of [["draftkings","DraftKings"],["fanduel","FanDuel"]])
+  test(book+" shares only an unchanged multi-game provider URL",async({page})=>{
+    await page.goto("/");
+    await page.click(".slip");
+    const url="https://sportsbook."+id+".com/example?opaque=fixture%2B1";
+    let requests=[];
+    await page.route("**/v1/slip",r=>{
+      requests.push(r.request().postDataJSON());
+      return r.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{link:url}});
+    });
+    await page.evaluate(async ({id,book})=>{
+      await loadBooks();
+      Object.defineProperty(navigator,"clipboard",{value:{writeText:async text=>window.copied=text},configurable:true});
+      Object.defineProperty(navigator,"share",{value:async data=>window.shared=data,configurable:true});
+      const games=[["Lakers","Celtics"],["Bulls","Heat"]].map(([away,home],i)=>{
+        const startsAt=new Date(Date.now()+3600000*(i+1)).toISOString();
+        const event="fixture-"+i;
+        return {id:event,league:"NBA",away,home,startsAt,date:startsAt.slice(0,10),
+          offers:[{league:"NBA",team:home,playerName:"Fixture "+i,player:String(999010+i),event,
+            book,bookId:id,source:"PropLine",canLink:true,market:"points",providerStart:startsAt,
+            price:-110,side:i?"Under":"Over",line:23.5+i,alternate:!!i,
+            updatedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+600000).toISOString()}]};
+      });
+      bookEvent={...games[0],additional:[games[1]]};
+      legs=games.map(g=>bookedLeg(g.offers[0]));
+      renderLegs();
+    },{id,book});
+    const button=page.locator("#transferBook");
+    await expect(button).toContainText("Get "+book+" link");
+    await button.click();
+    const modal=page.locator(".sharedDialog");
+    await expect(modal.locator("a")).toHaveAttribute("href",url);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].map(row=>[row[1],row[2].split(" · ")[0],...row.slice(4,9)])).toEqual([
+      ["999010","Lakers @ Celtics","points",id,"Over",23.5,-110],
+      ["999011","Bulls @ Heat","points",id,"Under",24.5,-110],
+    ]);
+    await modal.getByText("Copy "+book+" link").click();
+    expect(await page.evaluate(()=>window.copied)).toBe(url);
+    await modal.getByText("Share "+book+" link").click();
+    expect(await page.evaluate(()=>window.shared)).toEqual({title:book+" slip",url});
+    await page.evaluate(()=>{window.copied=null;bookEvent.additional[0].offers[0].line++});
+    await modal.getByText("Copy "+book+" link").click();
+    await expect(modal).toContainText("expired");
+    expect(await page.evaluate(()=>window.copied)).toBeNull();
+    await modal.getByText("Close").click();
+    await page.evaluate(()=>renderLegs());
+    await expect(button).toBeHidden();
+    await expect(page.locator("#parlayHint")).toContainText(book);
+    expect(requests).toHaveLength(1);
+  });

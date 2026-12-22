@@ -633,6 +633,14 @@ $("copyPicks").onclick = async () => {
   }
 };
 function handoffHint() {
+  if (legs.every(p=>p.bookId==="draftkings")) {
+    const reasons = legs.map((p,i)=>{
+      const issue = legStatus(p) || (!liveBooks().some(q=>samePick(p,q) && q.canLink &&
+        p.matchup===eventLabel(quoteEvent(q))) ? "No selection link" : "");
+      return issue ? "Pick " + (i+1) + " · " + issue : "";
+    }).filter(Boolean);
+    return "DraftKings link unavailable · " + (reasons.join(" • ") || "Review the selections and slip size.");
+  }
   const issues = [];
   legs.forEach((p, i) => {
     const reason =

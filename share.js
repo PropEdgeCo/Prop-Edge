@@ -13,6 +13,7 @@ const researchShare = (() => {
     "book",
     "price",
   ];
+  const shareBooks = new Map([["fanduel","FanDuel"],["draftkings","DraftKings"]]);
   const hosts = new Map([
     ["fanduel", "sportsbook.fanduel.com"],
     ["draftkings", "sportsbook.draftkings.com"],
@@ -374,29 +375,30 @@ const researchShare = (() => {
         }
       };
       body.append(a);
-      if (rows[0][5] === "fanduel") {
+      const book = shareBooks.get(rows[0][5]);
+      if (book) {
         const note = node("small");
         const copy = async () => {
           if (!valid()) return expire();
           try {
             await navigator.clipboard.writeText(link);
-            note.textContent = "FanDuel link copied";
+            note.textContent = book + " link copied";
           } catch {
             if (!valid()) return expire();
             const field = document.createElement("textarea");
             field.readOnly = true;
             field.value = link;
-            field.setAttribute("aria-label", "FanDuel link");
+            field.setAttribute("aria-label", book + " link");
             note.replaceChildren(field);
             field.select();
           }
         };
-        body.append(action("Copy FanDuel link",copy,"btn secondary"));
+        body.append(action("Copy " + book + " link",copy,"btn secondary"));
         if (navigator.share)
-          body.append(action("Share FanDuel link",async () => {
+          body.append(action("Share " + book + " link",async () => {
             if (!valid()) return expire();
             try {
-              await navigator.share({title:"FanDuel slip",url:link});
+              await navigator.share({title:book + " slip",url:link});
             } catch (err) {
               if (err.name !== "AbortError") await copy();
             }
@@ -421,10 +423,11 @@ const researchShare = (() => {
   function update() {
     const button = byId("transferBook");
     const ready = requestRows(legs);
-    const delayed = !ready && legs[0]?.bookId === "fanduel" && requestRows(legs,true);
+    const book = shareBooks.get(legs[0]?.bookId);
+    const delayed = !ready && book && requestRows(legs,true);
     button.hidden = !ready && !delayed;
     if (delayed) {
-      button.textContent = "Refresh FanDuel lines · " + legs.length;
+      button.textContent = "Refresh " + book + " lines · " + legs.length;
       return;
     }
     if (!button.hidden)
