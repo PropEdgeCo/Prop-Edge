@@ -286,6 +286,7 @@ const researchShare = (() => {
         q.source !== "PropLine" ||
         q.requiresSelection ||
         p.matchup !== eventLabel(quoteEvent(q)) ||
+        !(Date.parse(q.updatedAt) <= Date.now()) ||
         (!allowDelayed && Date.now() - Date.parse(q.updatedAt) >= 300000)
       )
         return;
@@ -312,6 +313,21 @@ const researchShare = (() => {
     const unchanged = () => whole
       ? picks.length === legs.length && picks.every((p,i) => p === legs[i])
       : picks.every(p => legs.includes(p));
+    // A new quote timestamp requires a new provider check. Never extend an old URL.
+    const recover = (message) => {
+      if (!modal.open) return;
+      body.textContent = message;
+      if (!unchanged() || !requestRows(picks,true)) return;
+      const retry = action("Recheck " + picks[0].book + " lines", () => {
+        if (!unchanged() || !requestRows(picks,true)) {
+          body.textContent = "Selections changed or unavailable. Review your slip.";
+          return;
+        }
+        modal.close();
+        transfer(picks,whole);
+      }, "btn secondary");
+      body.append(retry);
+    };
     // The Worker may have a newer timestamp even on a still-current offer.
     if ((propLine.enabled || !requestRows(picks)) && requestRows(picks, true)) {
       body.textContent = "Refreshing the selected lines…";
@@ -320,13 +336,14 @@ const researchShare = (() => {
     }
     const rows = requestRows(picks);
     if (!rows || !unchanged()) {
-      body.textContent = unchanged() && requestRows(picks, true)
-        ? "Waiting for fresh prices. Try again after the next sportsbook update."
-        : "Slip or prices changed. Review each pick before trying again.";
+      if (unchanged() && requestRows(picks, true))
+        recover("Waiting for fresh prices. Recheck after the next update.");
+      else body.textContent = "Slip or prices changed. Review each pick before trying again.";
       return;
     }
+    const deadline = Math.min(...rows.map(r=>Math.min(Date.parse(r[3]),Date.parse(r[10])+300000)));
     const valid = () =>
-      rows &&
+      Date.now() < deadline &&
       unchanged() &&
       JSON.stringify(requestRows(picks)) === JSON.stringify(rows);
     try {
@@ -358,20 +375,11 @@ const researchShare = (() => {
       a.href = link;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
-      const expire = () =>
-        (body.textContent =
-          "Link expired or picks changed. Review your selections.");
-      const timer = setTimeout(
-        expire,
-        Math.max(
-          1,
-          Math.min(
-            ...rows.map((r) =>
-              Math.min(Date.parse(r[3]), Date.parse(r[10]) + 300000),
-            ),
-          ) - Date.now(),
-        ),
-      );
+      const expire = () => {
+        clearTimeout(timer);
+        recover("Link expired or picks changed. Review your selections.");
+      };
+      const timer = setTimeout(expire, Math.max(1,deadline-Date.now()));
       modal.addEventListener("close", () => clearTimeout(timer));
       a.onclick = (e) => {
         if (!valid()) {
@@ -380,6 +388,10 @@ const researchShare = (() => {
         }
       };
       body.append(a);
+      const review = document.createElement("details");
+      review.append(node("summary","Verify " + rows.length + (rows.length===1?" pick":" picks") + " at " + picks[0].book));
+      for (const p of picks) review.append(node("p",p.name+" · "+pickLabel(p)+" · "+priceText(p.price)+" · "+p.matchup));
+      body.append(review);
       const book = shareBooks.get(rows[0][5]);
       if (book) {
         const note = node("small");
@@ -411,8 +423,7 @@ const researchShare = (() => {
         body.append(note);
       }
     } catch {
-      body.textContent =
-        "Transfer unavailable. Review each pick or copy your research link.";
+      recover("Transfer unavailable. Review each pick or copy your research link.");
     }
   }
   function individual(info, p) {

@@ -284,6 +284,8 @@ function refreshBooks() {
         Math.min(
           ...offers.map((q) => Date.parse(quoteEvent(q).startsAt)),
           ...offers.map((q) => Date.parse(q.expiresAt)),
+          ...offers.filter(q=>q.source==="PropLine")
+            .map(q=>Date.parse(q.updatedAt)+300000).filter(t=>t>Date.now()),
         ) -
           Date.now() +
           1,
@@ -1284,7 +1286,7 @@ function drawSchedule() {
     }
     const count = new Set([...activeOffers.filter(q=>matchGame(quoteEvent(q),g)), ...propLine.players(g)].map(q=>q.player)).size;
     const footer = node("div",null,"guidedGameFooter");
-    footer.append(node("small",selected?"Selected · Change game":priced(g)?"Props ›":g.score||"Research ›",priced(g)?"accent":"muted"),node("small",count?count+" listed players":"Player profiles available"));
+    footer.append(node("small",selected?"Selected · Change game":priced(g)?"Props ›":g.score||"Research ›",priced(g)?"accent":"muted"),node("small",count?count+" listed players":g.score?"Player profiles available":"No player lines yet"));
     card.append(node("span", gameTime(g), "gameTime"), matchup,footer);
     if (!g.score) card.append(spreadLabel(g));
     list.append(card);
