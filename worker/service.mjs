@@ -18,6 +18,24 @@ export function cacheRow(value) {
   }
   return text;
 }
+// Spread-only fixtures belong in the league summary. They need no per-player
+// lookup row and must not consume the 30 detail writes per refresh.
+export function storagePlan(games) {
+  const summaries = [], details = [];
+  for (const game of games) {
+    const {players,...fixture} = game;
+    const entries = Object.entries(players);
+    if (entries.length) {
+      if (details.length >= 30) throw Error("board size");
+      details.push(game);
+    }
+    const expires = entries.map(([id,rows])=>[
+      id, rows.reduce((t,row)=>Math.max(t,row[5]),0)+600000,
+    ]);
+    summaries.push({...fixture,expires:Object.fromEntries(expires)});
+  }
+  return {summaries, details};
+}
 export function claim(prior, now) {
   const day = Math.floor(now / 86400000);
   const slot = Math.floor(now / cadence);

@@ -1,6 +1,6 @@
 import {transfer} from "./handoff.mjs";
 import { DurableObject } from "cloudflare:workers";
-import { cacheRow, refresh, route, select } from "./service.mjs";
+import { cacheRow, storagePlan, refresh, route, select } from "./service.mjs";
 
 export class Board extends DurableObject {
   constructor(ctx, env) {
@@ -48,23 +48,10 @@ export class Board extends DurableObject {
     this.ctx.storage.transactionSync(() => {
       const old = this.read(league);
       if (old?.at >= at) return;
-      // Upper bound writes per refresh. An outsize response rolls back atomically.
-      if (games.length > 30) throw Error("board size");
-      const index = [],
-        summaries = [];
-      for (const [i, game] of games.entries()) {
+      const { summaries, details } = storagePlan(games);
+      const index = [];
+      for (const [i, game] of details.entries()) {
         const k = league + i;
-        // Read the small expiry index for public boards, never every game blob.
-        const { players, ...fixture } = game;
-        summaries.push({
-          ...fixture,
-          expires: Object.fromEntries(
-            Object.entries(players).map(([id, rows]) => [
-              id,
-              rows.reduce((t, row) => Math.max(t, row[5]), 0) + 600000,
-            ]),
-          ),
-        });
         try { this.write(k, game); }
         catch (error) {
           if(error.message!=="row size") throw error;
