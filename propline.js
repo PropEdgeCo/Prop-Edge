@@ -15,12 +15,30 @@ const propLine = (() => {
   // A player switch used to refetch both catalogs, recent players and
   // every slip leg. Reuse recent validated responses in this tab only.
   const recent = new Map();
-  function get(path, browsing) {
+  // Count network reads only. Leave headroom below the edge's 40/minute
+  // for a profile, manual refresh or slip. Never charge cached/in-flight reads.
+  const reads = [];
+  let resumeTimer, limitedUntil = 0;
+  function deferPreview(until) {
+    clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(() => {
+      if (document.hidden || !chosenGame || !$("parlay").classList.contains("active") ||
+          builderRoster.current(chosenGame).byPlayer) return;
+      loadBooks(true,true);
+    }, Math.max(1,until-Date.now()+100));
+  }
+  function get(path, browsing, previewOnly = false) {
     if (pending.has(path)) return pending.get(path);
     const entry = recent.get(path);
     const now = Date.now();
     if (browsing && entry && entry.loaded <= now && now < entry.until)
       return Promise.resolve(entry.data);
+    while (reads.length && reads[0]<=now-60000) reads.shift();
+    if (previewOnly && (reads.length>=32 || now<limitedUntil)) {
+      deferPreview(Math.max(limitedUntil, reads.length>=32 ? reads[0]+60000 : 0));
+      return Promise.resolve({status:"rate limited",games:[]});
+    }
+    reads.push(now);
     recent.delete(path);
     pending.set(
       path,
@@ -31,7 +49,11 @@ const propLine = (() => {
         signal: AbortSignal.timeout(4500),
       })
         .then(async (r) => {
-          if (r.status === 429) return { status: "rate limited", games: [] };
+          if (r.status === 429) {
+            limitedUntil = Date.now()+60000;
+            if (previewOnly || !path.includes("/")) deferPreview(limitedUntil);
+            return { status: "rate limited", games: [] };
+          }
           if (!r.ok) throw Error();
           const data = await r.json();
           const age = Date.now() - data.at;
@@ -59,7 +81,7 @@ const propLine = (() => {
           }
           if (data.games.length && until > loaded) {
             recent.set(path, { data, loaded, until });
-            if (recent.size > 20) recent.delete(recent.keys().next().value);
+            if (recent.size > 36) recent.delete(recent.keys().next().value);
           }
           return data;
         })
@@ -92,27 +114,26 @@ const propLine = (() => {
   // Bounded catalog expansion only on the visible game. Existing slip and
   // explicitly requested identities always have priority over the preview.
   let previewBatch;
-  const costs = [];
+  function previewStatus(game) {
+    if (!previewBatch || !matchGame(game,previewBatch.game)) return "";
+    const values = previewBatch.paths.map(path=>states.get(path));
+    if (values.includes("rate limited")) return "limited";
+    if (values.some(x=>!["current","delayed"].includes(x))) return "partial";
+    return "";
+  }
   function preview(game, ids, market, more = false) {
     if (!enabled || !ids.length || !$("parlay").classList.contains("active")) return false;
-    const now = Date.now();
-    while (costs.length && costs[0] <= now-60000) costs.shift();
     const current = previewBatch && matchGame(previewBatch.game,game);
     const ranked = ids.slice(0,8).map(id=>game.league+"/"+id);
-    if (current && market && previewBatch.market !== market &&
+    if (current && previewBatch.market !== market &&
         ranked.some(path=>!previewBatch.paths.includes(path))) more="market";
     if (current && !more && (previewBatch.loading || !previewBatch.away))
       return previewBatch.loading;
     const offset = current && more === true ? previewBatch.offset % ids.length : 0;
     const paths = ids.slice(offset,offset+8).map(id=>game.league+"/"+id);
-    if (costs.length + paths.length > 16) {
-      const button = $("marketBoard").querySelector(".boardMore");
-      if (button) button.textContent = "Retry in a minute";
-      return "limited";
-    }
     const batch = {game, paths, market, offset:offset+paths.length, loading:true};
     previewBatch=batch;
-    costs.push(...paths.map(()=>now));
+
     queueMicrotask(async()=>{
       if (previewBatch!==batch) return;
       if (!chosenGame || !matchGame(chosenGame,game) || !$("parlay").classList.contains("active")) {
@@ -139,6 +160,7 @@ const propLine = (() => {
     }
     for (const path of shared) wanted.add(path);
     for (const path of asked) wanted.add(path);
+    const priority = new Set(wanted);
     if (previewBatch) {
       previewBatch.away = !chosenGame || !matchGame(previewBatch.game, chosenGame) ||
         !$("parlay").classList.contains("active") || builderRoster.current(chosenGame).byPlayer;
@@ -149,13 +171,14 @@ const propLine = (() => {
       stamps = new Map();
     const next = new Map(),
       events = primary.map((e) => ({ ...e, offers: [...e.offers] }));
-    await Promise.all(
-      ["NBA", "NFL"].map(async (league) => {
+    const leagues = ["NBA", "NFL"];
+    const outcomes = await Promise.allSettled(
+      leagues.map(async (league) => {
         const paths = [...wanted]
           .filter((k) => k.startsWith(league + "/"))
           .slice(0, 16);
         const [catalog, ...results] = await Promise.all(
-          [league, ...paths].map(path => get(path, browsing)),
+          [league, ...paths].map(path => get(path, browsing, path!==league && !priority.has(path))),
         );
         reports.set(league, catalog.status);
         stamps.set(league, catalog.at);
@@ -352,6 +375,19 @@ const propLine = (() => {
         next.set(league, list);
       }),
     );
+    outcomes.forEach((result,i)=>{
+        if (result.status==="fulfilled") return;
+        // A schedule or roster outage must not discard the other league.
+        const league = leagues[i];
+        reports.set(league,"unavailable");
+        for (let j=events.length-1;j>=0;j--) {
+          const event=events[j];
+          if ((event.league||"NFL")!==league) continue;
+          const original=primary.find(e=>e.id===event.id);
+          if (original) events[j]={...original,offers:[...original.offers]};
+          else events.splice(j,1);
+        }
+    });
     if (serial === generation) {
       states.clear();
       for (const [key, stamp] of stamps) checkedAt.set(key, stamp);
@@ -410,7 +446,7 @@ const propLine = (() => {
       listings: games.reduce((n, g) => n + players(g).length, 0),
     };
   }
-  return { enabled, preview, sync, want, board, players, chooser, status, coverage };
+  return { enabled, preview, previewStatus, sync, want, board, players, chooser, status, coverage };
 })();
 
 // The lab uses a sportsbook threshold only as a reference for the user's sample.
