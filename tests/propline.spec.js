@@ -336,3 +336,83 @@ test("licensed box-score combinations do not treat missing values as zero", asyn
   expect(value[1].twos_made).toBeUndefined();
   expect(value[1].points_rebounds).toBeNull();
 });
+
+// Local display fixtures only. Simulate a busy slate without using provider quota.
+test("switching games reuses verified prices and recovers after throttling or a failed secondary feed",async ({page})=>{
+  test.setTimeout(75000);
+  await page.clock.install();
+  const now=Date.now(), startsAt=new Date(now+3600000).toISOString();
+  const date=new Date(startsAt).toLocaleDateString("sv-SE",{timeZone:"America/New_York"});
+  const nba=require("../data/nba/index.json");
+  const pairs=[["Lakers","Celtics"],["Heat","Bulls"],["Warriors","Mavericks"],["Knicks","Nets"],["Raptors","Wizards"]];
+  const players=[];
+  const games=pairs.map(([away,home],i)=>{
+    const ids=Array.from({length:10},(_,j)=>{
+      const id=String(999000+i*10+j);
+      players.push({id,name:"Fixture "+id,last_recorded_team:j%2?home:away,
+        records:10,position:j>=8?"C":"PG",last_date:nba.asof});
+      return id;
+    });
+    return {league:"NBA",away,home,date,startsAt,ids};
+  });
+  const fixtures=pairs.map(pair=>[date,...pair]);
+  await page.route("**/propline.js*",r=>r.fulfill({
+    contentType:"application/javascript",
+    body:fs.readFileSync("propline.js","utf8")
+      .replace('location.origin === "https://propedgeco.github.io"',"true")
+      .replace(/const propLineHost = ".*?";/,'const propLineHost = "https://propedge-api-sky-f722.fixture.workers.dev";')
+  }));
+  await page.route("**/data/nba/board.json",r=>r.fulfill({json:fixtures.map(f=>[...f,null,null])}));
+  await page.route("**/data/nba/index.json",r=>r.fulfill({json:{...nba,fixtures,players}}));
+  await page.route("**/data/nfl/context.json",r=>r.fulfill({status:503}));
+  await page.route("**/data/*-lines.html",r=>r.fulfill({body:""}));
+  await page.route("**/data/lines-version.json",r=>r.fulfill({status:503}));
+  let reads=0, throttle=false;
+  await page.route("https://propedge-api-sky-f722.fixture.workers.dev/**",r=>{
+    const headers={"Access-Control-Allow-Origin":"*"};
+    const path=new URL(r.request().url()).pathname;
+    const player=path.split("/")[3];
+    const game=games.find(g=>g.ids.includes(player));
+    if (game) reads++;
+    if (game && throttle) return r.fulfill({status:429,headers});
+    const offers=[{book:"FanDuel",bookId:"fanduel",side:"Over",price:-110,
+      market:"points",line:20.5,alternate:false,updatedAt:new Date(now-2000).toISOString()}];
+    return r.fulfill({headers,json:{status:"current",at:now-500,
+      games:game?[{...game,player,offers}]:path==="/v1/NBA"?games:[{}]}});
+  });
+  await page.goto("/");
+  await page.click("#nbaLoad");
+  await page.click(".slip");
+  const rows=page.locator(".boardPlayer");
+  const back=page.locator(".boardGame button");
+  const open=async i=>page.locator(".slateGame").nth(i).click();
+  await expect(page.locator(".slateGame").filter({hasText:"Props"})).toHaveCount(5);
+  await expect(page.locator(".lineCoverage")).not.toContainText("No current lines");
+  for(const i of [0,1,2,0]){
+    await open(i);
+    await expect(rows).toHaveCount(8);
+    await expect(rows.first()).toContainText("Fixture 9990"+i);
+    await back.click();
+  }
+  expect(reads).toBe(24);
+  await open(3);
+  await expect(page.locator(".boardRows")).toContainText("automatic retry");
+  await expect(page.locator(".boardRows")).not.toContainText("No current");
+  expect(reads).toBe(30);
+  await page.clock.fastForward(62000);
+  await expect(rows).toHaveCount(8);
+  await page.locator(".boardFilters summary").click();
+  await page.locator(".boardFilters select").last().selectOption("Center");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Fixture 999038");
+  await back.click();
+  throttle=true;
+  await open(4);
+  await expect(page.locator(".boardRows")).toContainText("automatic retry");
+  throttle=false;
+  await page.clock.fastForward(62000);
+  await expect(rows).toHaveCount(8);
+  const count=reads;
+  await page.evaluate(async()=>{nextFetch=0;await checkLineRevision()});
+  await expect.poll(()=>reads).toBeGreaterThan(count);
+});

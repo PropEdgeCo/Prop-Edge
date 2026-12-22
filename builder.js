@@ -809,19 +809,30 @@ const marketBoard = (() => {
         (values[b]??-1)-(values[a]??-1));
       if (order.some((n,i)=>n!==i)) list.append(...order.map(i=>rendered[i]));
     });
-    const ids=shortlist(game,catalog,key);
-    const pending=propLine.preview(game,ids,s.stat);
-    if (pending==="limited")
-      list.append(node("small","Matchup preview limited · retry in a minute.","muted"));
-    if (propLine.coverage(league).state==="rate limited")
-      list.append(node("small","PropLine temporarily limited. Retry in a minute.","muted"));
-    if (!rows.length) {
-      const msg = node("p",pending===true?"Checking prices…":"No current "+marketLabel(key).toLowerCase()+" lines"+(s.book||s.unit||s.team||s.position?" with these filters.":"."),"muted");
+    const candidates=catalog.filter(p=>(!s.team || s.team===p.team) &&
+      builderRoster.group(meta(game,p),league,s));
+    const ids=shortlist(game,candidates,key);
+    const scope=[key,s.team,s.unit,s.position].join("/");
+    const pending=propLine.preview(game,ids,scope);
+    const state=propLine.coverage(league).state;
+    const progress=ids.length ? propLine.previewStatus(game) : "";
+    const limited=progress==="limited" || state==="rate limited";
+    const notice=limited ? "Price requests paused · automatic retry shortly." :
+      progress==="partial" ? "Some player prices could not load." :
+      state==="stale" ? "Prices expired · refresh to check again." :
+      state==="unavailable" ? "PropLine unavailable for this league." : "";
+    if (!rows.length || (notice && !pending)) {
+      const msg = node("p",pending ? "Checking prices…" : notice ||
+        (ids.length>8 ? "No matching lines in this group." :
+        "No current "+marketLabel(key).toLowerCase()+" lines"+(s.book||s.unit||s.team||s.position?" with these filters.":".")),"muted");
       msg.setAttribute("role","status");
       list.append(msg);
     }
-    if (ids.length && pending!==true && (ids.length>8 || !rows.length))
-      root.append(action(pending==="limited" || ids.length<=8 ? "Retry prices" : "Next players",()=>propLine.preview(game,ids,s.stat,true),"jump boardMore"));
+    if (!pending && !limited && (ids.length>8 || progress==="partial" || (!rows.length && ids.length))) {
+      const next=ids.length>8 && progress!=="partial";
+      root.append(action(next ? "Next players" : "Retry prices",
+        ()=>next ? propLine.preview(game,ids,scope,true) : loadBooks(true),"jump boardMore"));
+    }
   }
   return {draw};
 })();

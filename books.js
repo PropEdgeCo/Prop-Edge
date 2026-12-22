@@ -1127,7 +1127,7 @@ function drawSchedule() {
       league: sport,
       score: Number.isFinite(a) && Number.isFinite(h) ? a + "–" + h : null,
     }));
-  const activeOffers = bookEvents().filter(e => (e.league || "NFL") === sport && Date.parse(e.startsAt) > Date.now()).flatMap(e => e.offers.filter(q => !unavailableOffer(q,e) && Date.parse(q.updatedAt) <= Date.now()));
+  const activeOffers = liveBooks().filter(q => (q.league || "NFL") === sport && Date.parse(q.updatedAt) <= Date.now());
   const live = new Set(activeOffers.map(quoteEvent));
   for (const e of live) {
     if (!games.some((g) => matchGame(e, g)))
@@ -1247,13 +1247,13 @@ function drawSchedule() {
     status.append(
       node(
         "small",
-        chosenGame && propLine.players(chosenGame).length ? "PropLine · Check current prices before use" : chosenGame?.score
+        (chosenGame ? propLine.players(chosenGame).length : slate.some(priced)) ? "PropLine · Check current prices before use" : chosenGame?.score
           ? "Final · Player history available"
           : "No current lines · Player history available",
       ),
     );
     const available = games.find(priced);
-    if (available)
+    if (available && !(chosenGame ? priced(chosenGame) : slate.some(priced)))
       status.append(
         action(
           "See games with lines",
@@ -1453,10 +1453,11 @@ async function checkLineRevision() {
     return;
   try {
     checkingRevision = true;
-    const revision = await readRevision();
-    if (!revision) return;
+    const revision = await readRevision().catch(()=>null);
+    // The Pages comparison file and Worker have independent publishers.
+    if (!revision && !propLine.enabled) return;
     if (pendingBooks) await pendingBooks;
-    if (lineRevision === revision && !(propLine.enabled && Date.now() >= nextFetch)) return;
+    if ((!revision || lineRevision === revision) && !(propLine.enabled && Date.now() >= nextFetch)) return;
     const events = bookEvents(await loadBooks(true));
     if (!document.querySelector("#profile.active .marketTitle")) return;
     const d = selectedProfile.nflData;
