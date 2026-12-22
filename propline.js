@@ -132,12 +132,13 @@ const propLine = (() => {
   async function sync(primary, browsing = false, shared = []) {
     if (!enabled) return primary;
     const serial = ++generation;
-    const wanted = new Set(asked);
+    const wanted = new Set();
     for (const leg of legs) {
       const id = leg.playerId?.replace?.(/^([A-Z]{3})-/, "$1/");
       if (/^(NBA\/\d{1,10}|NFL\/\d{2}-\d{7})$/.test(id)) wanted.add(id);
     }
     for (const path of shared) wanted.add(path);
+    for (const path of asked) wanted.add(path);
     if (previewBatch) {
       previewBatch.away = !chosenGame || !matchGame(previewBatch.game, chosenGame) ||
         !$("parlay").classList.contains("active") || builderRoster.current(chosenGame).byPlayer;

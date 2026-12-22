@@ -3918,3 +3918,4 @@ html:has(#miniSlip[open]) {overflow:hidden}
 }
 .matchState .matchSpread {flex-basis:100%}
 #gamePreview .previewGame .matchSpread {grid-row:3}
+#slipTools #refreshFD, #slipTools #transferBook {order:-1;flex-basis:100%}

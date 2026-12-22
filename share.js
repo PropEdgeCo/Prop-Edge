@@ -232,6 +232,39 @@ const researchShare = (() => {
     draw();
     modal.addEventListener("close", () => clearTimeout(timer));
   }
+  // A saved quote can expire while the very same offer is still available.
+  // Recheck the entire draft together, without touching the saved slip.
+  const recheck = byId("refreshFD");
+  recheck.onclick = async () => {
+    if (recheck.disabled) return;
+    const before = legs.slice();
+    recheck.disabled = true;
+    recheck.textContent = "Checking FanDuel…";
+    try {
+      await loadBooks(true);
+      if (legs.length !== before.length || before.some((p,i)=>legs[i] !== p)) return;
+      const offers = liveBooks();
+      let confirmed = 0;
+      legs = before.map(p => {
+        if (pregameClosed(p) || legReport(p)?.status === "Out") return p;
+        const matches = offers.filter(q=>q.bookId === "fanduel" && samePick(p,q) &&
+          eventLabel(quoteEvent(q)) === p.matchup &&
+          Date.parse(q.updatedAt) <= Date.now() && Date.now()-Date.parse(q.updatedAt) < 300000);
+        if (matches.length !== 1) return p;
+        confirmed++;
+        return {...p,...bookedLeg(matches[0]),name:p.name,mean:p.mean};
+      });
+      renderLegs();
+      byId("copyStatus").textContent = confirmed + " of " + legs.length +
+        " exact prices confirmed. All picks kept.";
+      if (!byId("transferBook").hidden) byId("transferBook").focus({preventScroll:true});
+    } catch {
+      byId("copyStatus").textContent = "Refresh unavailable. Review your picks.";
+    } finally {
+      recheck.disabled = false;
+      recheck.textContent = "Recheck FanDuel picks";
+    }
+  };
   function requestRows(picks, allowDelayed = false) {
     if (!picks.length || picks.length > 12 || !hosts.has(picks[0].bookId))
       return;
@@ -273,8 +306,8 @@ const researchShare = (() => {
     const unchanged = () => whole
       ? picks.length === legs.length && picks.every((p,i) => p === legs[i])
       : picks.every(p => legs.includes(p));
-    // A delayed browsing quote cannot be sent. Refresh once on explicit tap.
-    if (!requestRows(picks) && requestRows(picks, true)) {
+    // The Worker may have a newer timestamp even on a still-current offer.
+    if ((propLine.enabled || !requestRows(picks)) && requestRows(picks, true)) {
       body.textContent = "Refreshing the selected lines…";
       await loadBooks(true).catch(() => null);
       if (!modal.open) return;

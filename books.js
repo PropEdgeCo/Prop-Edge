@@ -743,6 +743,7 @@ function legMatch(p, q) {
 function samePick(p, q) {
   return (
     legMatch(p, q) &&
+    (!p.providerStart || (p.providerStart === q.providerStart && p.alternate === q.alternate)) &&
     p.format === q.format &&
     p.line === q.line &&
     p.side === q.side &&
@@ -764,6 +765,7 @@ function bookedLeg(q) {
     book: q.book,
     bookId: q.bookId,
     selectionKey: selectionKey(q),
+    ...(q.providerStart ? {providerStart:q.providerStart, alternate:q.alternate} : {}),
     event: q.event,
     matchup: eventLabel(quoteEvent(q)),
     price: q.price,
@@ -847,10 +849,23 @@ function updateBookButtons() {
 function priceText(price) {
   return Number.isFinite(price) ? (price > 0 ? "+" : "") + price : "";
 }
+function pregameClosed(p) {
+  if (p.bookId !== "fanduel") return false;
+  if (p.providerStart) return Date.parse(p.providerStart) <= Date.now();
+  // Drafts saved before v60 have only a fixture label and event ID.
+  const time = scheduleTimes.get(p.playerId?.split?.("-")[0])?.get(p.matchup);
+  if (!/^\d{2}:\d{2}$/.test(time)) return false;
+  const day = p.matchup.split(" · ").at(-1);
+  const options = {timeZone:"America/New_York"};
+  const now = new Date();
+  const today = now.toLocaleDateString("sv-SE", options);
+  return day < today || (day === today && time <= now.toLocaleTimeString("sv-SE", options));
+}
 function legStatus(p) {
   if (legReport(p)?.status === "Out") return "Reported out · review pick";
   if (!p.book) return "No verified sportsbook offer";
-  if (!(Date.parse(p.expiresAt) > Date.now())) return "Stale · check book";
+  if (pregameClosed(p)) return "Pregame closed · scheduled start reached";
+  const expired = !(Date.parse(p.expiresAt) > Date.now());
   const offers = liveBooks().filter(
     (q) =>
       legMatch(p, q) &&
@@ -865,7 +880,20 @@ function legStatus(p) {
     (atLine.length > 1 || atLine.some((q) => q.requiresSelection))
   )
     return "Choose the exact FanDuel offer in Edit pick";
+  if (expired) {
+    if (p.bookId === "fanduel" && atLine.length === 1) {
+      const [q] = atLine;
+      if (q.price !== p.price && samePick({...p,price:q.price},q) &&
+          p.matchup === eventLabel(quoteEvent(q)) && Date.parse(q.updatedAt) <= Date.now() &&
+          Date.now()-Date.parse(q.updatedAt) < 300000)
+        return "Price changed · review";
+    }
+    return "Stale · check book";
+  }
   if (offers.some((q) => samePick(p, q))) return "";
+  if (p.providerStart && atLine.length && !atLine.some(q =>
+    p.providerStart === q.providerStart && p.alternate === q.alternate))
+    return "Selection changed · review";
   if (
     p.selectionKey &&
     atLine.length &&

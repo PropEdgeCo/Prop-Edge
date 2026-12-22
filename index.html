@@ -121,6 +121,7 @@ body{background:var(--bg)}.app{padding:18px 20px 40px;max-width:960px}.top{displ
   <div class="panel" id="slipReview"><button class="jump reviewBack" onclick="document.getElementById('parlay').classList.remove('reviewMode'); document.getElementById('builderLab').open=true; document.getElementById('parlayGames').scrollIntoView({block:'start'})">‹ Continue building</button><div class="panel-head" id="selectionHead"><h3>Your selections</h3><span class="pill" id="legCount">0 LEGS</span></div><div id="slipTools" hidden><button class="btn secondary" id="copyPicks" hidden>Copy picks</button><button class="btn" id="makeParlay" hidden>Make Parlay</button>
 <button class="btn secondary" id="shareResearch">Share research</button>
 <button class="btn secondary" id="copyResearch">Copy research link</button>
+<button class="btn" id="refreshFD" hidden>Recheck FanDuel picks</button>
 <button class="btn" id="transferBook" hidden></button>
 <small class="muted" id="parlayHint"></small>
 <div id="fdActions" hidden>
@@ -278,4 +279,4 @@ renderProfile=function(t){
  showAverages(d.regular_season_summaries[k],out,t);
  }select.onchange=draw;draw();if(t==='Overview'&&d.context&&d.games.length)matchup(d,root);root.append(disclosure("Data source",note));
 };
-</script><script defer src="arena.js?v=58"></script><script defer src="line-model.js?v=54"></script><script defer src="props.js?v=58"></script><script defer src="book-links.js?v=26"></script><script defer src="builder.js?v=59"></script><script defer src="propline.js?v=60"></script><script defer src="books.js?v=60"></script><script defer src="availability.js?v=41"></script><script defer src="slip-research.js?v=59"></script><script defer src="ehr.js?v=57"></script><script defer src="share.js?v=57"></script><script defer src="touchdowns.js?v=50"></script><script defer src="desk.js?v=59"></script></body></html>
+</script><script defer src="arena.js?v=58"></script><script defer src="line-model.js?v=54"></script><script defer src="props.js?v=58"></script><script defer src="book-links.js?v=26"></script><script defer src="builder.js?v=59"></script><script defer src="propline.js?v=60"></script><script defer src="books.js?v=60"></script><script defer src="availability.js?v=41"></script><script defer src="slip-research.js?v=59"></script><script defer src="ehr.js?v=57"></script><script defer src="share.js?v=60"></script><script defer src="touchdowns.js?v=50"></script><script defer src="desk.js?v=60"></script></body></html>
