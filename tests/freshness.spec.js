@@ -59,3 +59,21 @@ for (const [league, name, id] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+test("short directory reuse isolates mutations and bypasses cache on refresh",async({page})=>{
+  await page.goto("/");
+  let reads=0;
+  await page.route("**/data/nba/index.json",r=>{
+    reads++;
+    return r.fulfill({json:{asof:"2099-01-01",players:[{name:"Test fixture"}]}});
+  });
+  const names=await page.evaluate(async()=>{
+    const first=await localJSON("nba/index",true);
+    first.players[0].name="Changed copy";
+    const second=await localJSON("nba/index");
+    const forced=await localJSON("nba/index",true);
+    return [second.players[0].name,forced.players[0].name];
+  });
+  expect(names).toEqual(["Test fixture","Test fixture"]);
+  expect(reads).toBe(2);
+});

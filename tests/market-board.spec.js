@@ -169,3 +169,49 @@ test("market filters, keyboard, accessible names and return from research", asyn
   await expect(alt).toHaveAttribute("aria-pressed","true");
   await expect(page.locator("#slipSize")).toHaveText("1");
 });
+
+test("alternate book and threshold survive a refresh without changing the slip",async({page})=>{
+  const main=await openBoard(page,"NBA");
+  await page.evaluate(main=>{
+    for (const line of [12.5,15.5])
+      bookEvent.offers.push({...main,book:"DraftKings",bookId:"draftkings",alternate:true,line});
+    drawBooks($("builderLab"),liveBooks());
+  },main);
+  const extra=page.locator('.boardPlayer[data-player="1629029"] .boardAlts');
+  await extra.locator("summary").click();
+  const menu=extra.getByLabel(/More sportsbooks/);
+  await menu.selectOption("DraftKings");
+  await extra.getByLabel(/Alternate line for/).selectOption("1");
+  const selected=extra.locator(".boardPick");
+  await expect(selected).toContainText("15.5");
+  await selected.click();
+  await page.evaluate(()=>refreshBooks());
+  await expect(menu).toHaveValue("DraftKings");
+  await expect(selected).toContainText("15.5");
+  await expect(selected).toHaveAttribute("aria-pressed","true");
+  await page.evaluate(()=>{
+    bookEvent.offers=bookEvent.offers.filter(q=>q.line!==15.5);
+    refreshBooks();
+  });
+  await expect(selected).not.toHaveAttribute("aria-pressed","true");
+  expect(await page.evaluate(()=>[legs[0].line,!!legStatus(legs[0])])).toEqual([15.5,true]);
+});
+
+test("one synchronous slip scan cannot keep an expired price active",async({page})=>{
+  await openBoard(page,"NBA");
+  const evidence=await page.evaluate(()=>{
+    const current=liveBooks();
+    legs=[bookedLeg(current[0]),bookedLeg(current[1])];
+    const check=unavailableOffer;
+    let calls=0;
+    try {
+      unavailableOffer=(...args)=>{ calls++; return check(...args); };
+      renderLegs();
+    } finally { unavailableOffer=check; }
+    const before=current.length;
+    current[0].expiresAt=new Date(Date.now()-1).toISOString();
+    return {calls,before,after:liveBooks().length};
+  });
+  expect(evidence.calls).toBe(evidence.before);
+  expect(evidence.after).toBe(evidence.before-1);
+});

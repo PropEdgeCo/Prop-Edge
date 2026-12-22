@@ -210,6 +210,7 @@ function offerActions(d, key, out, quote, games, windowName) {
             price: quote.price,
             bookId: quote.bookId,
             selectionKey: selectionKey(quote),
+            ...(quote.providerStart ? {providerStart:quote.providerStart,alternate:quote.alternate} : {}),
             expiresAt: quote.expiresAt,
             matchup: d.propEvent.away ? eventLabel(d.propEvent) : undefined,
           };
@@ -478,6 +479,12 @@ function fillLegs(target, picks, editable) {
   }
 }
 function renderLegs() {
+  if (renderingOffers || !legs.length) return paintLegs();
+  renderingOffers = liveBooks();
+  try { return paintLegs(); }
+  finally { renderingOffers = undefined; }
+}
+function paintLegs() {
   $("undoSlot").replaceChildren();
   clearTimeout(slipTimer);
   $("legCount").textContent =
@@ -683,8 +690,11 @@ function resetHandoff() {
     );
   }
   $("makeParlay").hidden = !ready;
+  const recheckBook = researchShare.recheckBook();
+  if (!$("refreshFD").disabled && recheckBook)
+    $("refreshFD").textContent = "Recheck " + recheckBook + " picks";
   $("refreshFD").hidden = ready || !$("transferBook").hidden || !propLine.enabled ||
-    !legs.length || !legs.every(p=>p.bookId==="fanduel") ||
+    !recheckBook ||
     legs.every(p=>pregameClosed(p));
   $("copyPicks").dataset.mode = ready ? "link" : "text";
   $("copyPicks").textContent = ready

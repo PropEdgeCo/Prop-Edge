@@ -24,7 +24,7 @@ export function claim(prior, now) {
   const current = prior?.day === day ? prior : { day, count: 0 };
   if (current.blocked || current.slot >= slot || current.count + 2 > 576)
     return null;
-  return { day, slot, count: current.count + 2 };
+  return { day, slot, count: current.count + 2, recoveries: current.recoveries ?? 0 };
 }
 async function published(path) {
   for (const base of [
@@ -53,21 +53,21 @@ export async function refresh(
 ) {
   if (!key) throw Error("missing secret");
   // Synchronous durable reservation before any await. Failures also consume a slot.
+  const began = Date.now();
   const budget = claim(store.budget(), now);
   if (!budget) return;
   store.reserve(budget);
   for (const league of ["NFL", "NBA"]) {
     if (budget.blocked) break;
     let state = "schedule";
-    // Recover on the next reserved slot. No retries, extra provider calls or
-    // merging an old full snapshot into a newly verified smaller one.
+    // Never combine a partial or previous response with a new snapshot.
     const last = store.lastRefresh?.(league);
     const compact = league === "NBA" && (
       last?.probeAt > now ||
       (last?.mode !== "priority" && ["processing","storage","checking"].includes(last?.state))
     );
-    const mode = compact ? "priority" : "full";
-    const probeAt = compact ? (last.probeAt > now ? last.probeAt : now + 3 * cadence) : 0;
+    let mode = compact ? "priority" : "full";
+    let probeAt = compact ? (last.probeAt > now ? last.probeAt : now + 3 * cadence) : 0;
     store.record?.(league, now, "checking", { mode, probeAt });
     try {
       const nfl = league === "NFL";
@@ -75,25 +75,39 @@ export async function refresh(
       const fixtures = nfl
         ? (await read("nfl/context")).fixtures
         : roster.fixtures;
-      state = "connection";
-      const games = await collect(
-        indexRoster(league, roster, fixtures),
-        key,
-        provider,
-        now,
-        (meta) => {
-          state = meta.blocked
-            ? "paused"
-            : meta.status === 200
-              ? "processing"
-              : "provider";
+      const context = indexRoster(league, roster, fixtures);
+      let remaining;
+      const request = (priority, at) => {
+        state = "connection";
+        return collect(context,key,provider,at,meta=>{
+          remaining = meta.remaining;
+          state = meta.blocked ? "paused" : meta.status === 200 ? "processing" : "provider";
           if (meta.blocked) {
             budget.blocked = true;
             store.reserve(budget);
           }
-        },
-        compact,
-      );
+        },priority);
+      };
+      let games;
+      try {
+        games = await request(compact,now);
+      } catch (error) {
+        // Only a confirmed oversized NBA event qualifies. Try one smaller
+        // response within this slot, reserving it before any network work.
+        if (nfl || compact || state !== "processing" || processingReason(error)!=="event-size")
+          throw error;
+        probeAt = now + 12 * cadence;
+        const retryAt = now + Math.max(0,Date.now()-began);
+        const latest = store.budget();
+        if (!latest || latest.slot!==budget.slot || latest.blocked ||
+            Math.floor(retryAt/cadence)!==budget.slot || remaining<=101 ||
+            !Number.isInteger(remaining) || budget.recoveries>=24) throw error;
+        budget.recoveries++;
+        store.reserve(budget);
+        mode = "priority";
+        store.record?.(league, now, "checking", {mode,probeAt});
+        games = await request(true,retryAt);
+      }
       state = "storage";
       store.publish(league, now, games);
       store.record?.(league, now, "ok", { mode, probeAt });

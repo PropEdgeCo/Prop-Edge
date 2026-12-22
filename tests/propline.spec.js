@@ -2,10 +2,11 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 test.use({ serviceWorkers: "block" });
 for (const league of ["NBA", "NFL"])
-  for (const entry of ["matchup","player","spread","recheck"]) test(
-    league + (entry==="recheck" ? " FanDuel rechecks expired exact picks without dropping closed games" : entry==="spread" ? " pregame spread across Home, Games and Parlay" : entry==="matchup" ? " matchup loads Worker prices and adds directly without player search" : " PropLine player to slip, comparison, baseline and outage"),
+  for (const entry of ["matchup","player","spread","recheck","draftkings"]) test(
+    league + (entry==="draftkings" ? " DraftKings rechecks exact alternates" : entry==="recheck" ? " FanDuel rechecks expired exact picks without dropping closed games" : entry==="spread" ? " pregame spread across Home, Games and Parlay" : entry==="matchup" ? " matchup loads Worker prices and adds directly without player search" : " PropLine player to slip, comparison, baseline and outage"),
     async ({ page }) => {
-      const recheck = entry==="recheck";
+      const recheck = ["recheck","draftkings"].includes(entry);
+      const book = entry==="recheck" ? "FanDuel" : "DraftKings";
       const spread = entry === "spread";
       if (spread) await page.clock.install();
       const nba = league === "NBA";
@@ -77,8 +78,8 @@ for (const league of ["NBA", "NFL"])
             ...game,
             player: player.id,
             offers: [false, true].map((alternate, i) => ({
-              book: recheck ? "FanDuel" : "DraftKings",
-              bookId: recheck ? "fanduel" : "draftkings",
+              book,
+              bookId:book.toLowerCase(),
               canLink:recheck,
               side: "Over",
               price: -110,
@@ -127,18 +128,18 @@ for (const league of ["NBA", "NFL"])
         let posts = 0;
         await page.route("**/v1/slip", r => {
           posts++;
-          return r.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{link:"https://sportsbook.fanduel.com/example"}});
+          return r.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{link:"https://sportsbook."+book.toLowerCase()+".com/example"}});
         });
         await page.click(".slip");
-        await page.evaluate(async path=>{
+        await page.evaluate(async ([path,id])=>{
           await loadBooks(true,false,[path]);
-          const q = liveBooks().find(q=>q.alternate && q.bookId==="fanduel");
+          const q = liveBooks().find(q=>q.alternate && q.bookId===id);
           const pick = bookedLeg(q);
           pick.expiresAt = new Date(Date.now()-1000).toISOString();
           const closed = {...pick, event:"previous",providerStart:new Date(Date.now()-60000).toISOString()};
           legs=[pick,closed];
           renderLegs();
-        },league+"/"+player.id);
+        },[league+"/"+player.id,book.toLowerCase()]);
         await page.click("#reviewPicks");
         await expect(page.locator("#parlayHint")).toContainText("Pregame closed");
         await page.click("#refreshFD");
@@ -159,7 +160,7 @@ for (const league of ["NBA", "NFL"])
         expect(await page.evaluate(()=>legs[0].price)).toBe(-120);
         await page.click(".acceptPrice");
         await page.click("#transferBook");
-        await expect(page.locator(".sharedDialog a")).toHaveText(/Open FanDuel/);
+        await expect(page.locator(".sharedDialog a")).toContainText("Open "+book);
         expect(posts).toBe(1);
         return;
       }

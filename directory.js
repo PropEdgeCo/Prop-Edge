@@ -296,15 +296,27 @@ function nbaGameLogs(index,logs) {
     },
   );
 }
-// Share only concurrent directory reads. Each consumer mutates its own copy.
+// Share public indexes briefly in memory. Never cache player logs or odds here.
 const historyTTL = 15 * 60 * 1000;
 const historyChecked = new Map();
 const indexReads = new Map(), historyDates = new Map();
-async function localJSON(path) {
+const recentIndexes = new Map();
+async function localJSON(path, fresh=false) {
   if (!globalThis.structuredClone || !/^(?:nba|nfl)\//.test(path))
     return fetchLocal(path);
-  if(!indexReads.has(path))
-    indexReads.set(path, fetchLocal(path).finally(()=>indexReads.delete(path)));
+  const reusable = ["nba/index","nfl/roster","nfl/context","nfl/profiles/index"].includes(path);
+  if (fresh) recentIndexes.delete(path);
+  const saved = recentIndexes.get(path);
+  const now = Date.now();
+  if (saved && saved.at <= now && now-saved.at < 30000) return structuredClone(saved.data);
+  if (!indexReads.has(path)) {
+    const read = fetchLocal(path).then(data=>{
+      if (reusable && Array.isArray(path==="nfl/context" ? data.fixtures : data.players))
+        recentIndexes.set(path,{at:now,data});
+      return data;
+    }).finally(()=>indexReads.delete(path));
+    indexReads.set(path,read);
+  }
   return structuredClone(await indexReads.get(path));
 }
 async function fetchLocal(path) {
@@ -1621,10 +1633,10 @@ function refreshHistory(profile) {
 
 async function latestHistory(league, id, team, season) {
   const nba = league === "NBA";
-  const index = await localJSON(nba ? "nba/index" : "nfl/profiles/index");
+  const index = await localJSON(nba ? "nba/index" : "nfl/profiles/index",true);
   let player = index.players.find(p => p.id === id);
   if (!nba) {
-    const roster = await localJSON("nfl/roster");
+    const roster = await localJSON("nfl/roster",true);
     if (roster.retrieved_at !== index.retrieved_at) throw Error();
     const listed = roster.players.find(p => p.id === id);
     if (listed) player = { ...(player || {records:0}), ...listed };
