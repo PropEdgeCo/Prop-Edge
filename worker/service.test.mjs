@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cacheRow, claim, refresh, select, route, origin } from "./service.mjs";
+import { cacheRow, storagePlan, claim, refresh, select, route, origin } from "./service.mjs";
 import { collect, events, indexRoster, normalize } from "./provider.mjs";
 const now = Date.parse("2026-12-17T18:00Z"),
   stamp = new Date(now).toISOString();
@@ -659,4 +659,54 @@ test("main spread stays separate from player listings and expires independently"
     change(bad.bookmakers[0].markets[0]);
     assert.equal(normalize(bad,ctx,now),undefined);
   }
+});
+
+test("an oversized NBA probe can recover in-slot once without replacing quota or size guards", async()=>{
+  let budget;
+  const last={}, calls=[], saved=[];
+  const store={
+    budget:()=>budget, reserve:value=>{budget={...value}},
+    lastRefresh:league=>last[league],
+    record:(league,at,state,info)=>{last[league]={state,...info}},
+    publish:(league,at,games)=>saved.push({league,at,games})
+  };
+  const tick = at=>refresh(store,"test-only",at,async()=>roster,async url=>{
+    const scope=url.searchParams.get("bookmakers");
+    calls.push(scope);
+    if(url.pathname.includes("football")) return Response.json([],{headers:ok().headers});
+    if(!scope)return new Response('[{"padding":"'+"x".repeat(16000001)+'"}]',{headers:ok().headers});
+    assert.equal(scope,"fanduel,draftkings,thescorebet");
+    assert.equal(budget.recoveries,1);
+    return ok();
+  });
+  await Promise.all([tick(now),tick(now)]);
+  assert.equal(calls.length,3);
+  assert.equal(saved.at(-1).games[0].players[player.id].length,1);
+  assert.equal(last.NBA.state,"ok");
+  assert.equal(last.NBA.mode,"priority");
+  assert.equal(last.NBA.probeAt,now+3600000);
+  await tick(now+300000);
+  assert.equal(calls.length,5);
+  assert.equal(budget.count,4);
+  assert.equal(budget.recoveries,1);
+  budget.recoveries=24;
+  await tick(now+3600000);
+  assert.equal(calls.length,7);
+  assert.equal(last.NBA.reason,"event-size");
+  assert.equal(saved.at(-1).league,"NFL");
+  assert.equal(claim(budget,now+86400000).recoveries,0);
+});
+
+test("spread-only fixtures cannot crowd player games out of storage",()=>{
+  const detailed=normalize(event(),ctx,now);
+  const only={...detailed,players:{},spread:{book:"fanduel",homePoint:3,at:now}};
+  const games=[...Array(31).fill(only),detailed,only];
+  const {details,summaries}=storagePlan(games);
+  assert.deepEqual(details,[detailed]);
+  assert.equal(summaries.length,games.length);
+  assert.equal(summaries[31].expires[player.id],now+600000);
+  assert.ok(summaries.every(s=>!("players" in s)));
+  assert.deepEqual(select({at:now,games:summaries},null,now),
+                   select({at:now,games},null,now));
+  assert.throws(()=>storagePlan(Array(31).fill(detailed)),/board size/);
 });

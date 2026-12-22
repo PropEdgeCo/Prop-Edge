@@ -80,6 +80,7 @@ function movementLabel(q) {
 }
 async function loadBooks(force = false, browsing = false, shared = []) {
   if (force || !pendingBooks || Date.now() >= nextFetch) {
+    if (force && !browsing) recentIndexes.clear();
     nextFetch = Date.now() + 60000;
     const baseline = readRevision().catch(() => null);
     let failed = false;
@@ -251,7 +252,10 @@ function readBookCard(card, roster, context, league) {
   );
   return event;
 }
+// Only a synchronous slip paint may share this scan. Never reuse for activation.
+let renderingOffers;
 function liveBooks() {
+  if (renderingOffers) return renderingOffers;
   const now = Date.now();
   return bookEvents().flatMap((e) =>
     Date.parse(e.startsAt) > now
@@ -850,7 +854,7 @@ function priceText(price) {
   return Number.isFinite(price) ? (price > 0 ? "+" : "") + price : "";
 }
 function pregameClosed(p) {
-  if (p.bookId !== "fanduel") return false;
+  if (!["fanduel","draftkings"].includes(p.bookId)) return false;
   if (p.providerStart) return Date.parse(p.providerStart) <= Date.now();
   // Drafts saved before v60 have only a fixture label and event ID.
   const time = scheduleTimes.get(p.playerId?.split?.("-")[0])?.get(p.matchup);
@@ -881,7 +885,7 @@ function legStatus(p) {
   )
     return "Choose the exact FanDuel offer in Edit pick";
   if (expired) {
-    if (p.bookId === "fanduel" && atLine.length === 1) {
+    if (["fanduel","draftkings"].includes(p.bookId) && atLine.length === 1) {
       const [q] = atLine;
       if (q.price !== p.price && samePick({...p,price:q.price},q) &&
           p.matchup === eventLabel(quoteEvent(q)) && Date.parse(q.updatedAt) <= Date.now() &&

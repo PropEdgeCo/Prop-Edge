@@ -628,10 +628,14 @@ const marketBoard = (() => {
     const [first,...more] = pair(quotes);
     const q = first[0], row = node("article",null,"boardPlayer");
     row.dataset.player = q.player;
+    let inspected, expanded;
     const name = action("",()=>{
       const picked = legs.find(leg=>legMatch(leg,q));
       const selected = picked && quotes.find(candidate=>samePick(picked,candidate));
-      openOfferChart(selected || q,name,false);
+      const visible = expanded?.open && inspected;
+      const sameLine = visible && selected && selected.bookId===visible.bookId &&
+        selected.line===visible.line && selected.alternate===visible.alternate && selected.format===visible.format;
+      openOfferChart(sameLine ? selected : visible || selected || q,name,false);
     },"boardName");
     const pos = builderRoster.role(q);
     const bio = node("span");
@@ -643,7 +647,7 @@ const marketBoard = (() => {
     row.append(name,...first.map(pick));
     let model;
     if (more.length) {
-      const extra = disclosure("Lines & books");
+      const extra = expanded = disclosure("Lines & books");
       extra.firstChild.setAttribute("aria-label","Lines & books for "+q.playerName+" · alternate lines");
       extra.className = "boardAlts";
       const id = JSON.stringify([q.event,q.player,q.market]);
@@ -654,7 +658,10 @@ const marketBoard = (() => {
         const menu = node("select",null,"search");
         menu.setAttribute("aria-label","More sportsbooks for "+q.playerName);
         for (const book of books) menu.add(new Option(book,book));
-        if (books.includes(q.book)) menu.value=q.book;
+        const identity = p => JSON.stringify([id,p.bookId,p.format,p.line,p.alternate,p.providerStart,selectionKey(p)]);
+        const saved = more.find(group=>group.some(p=>identity(p)===state.inspected));
+        if (saved) menu.value=saved[0].book;
+        else if (books.includes(q.book)) menu.value=q.book;
         const lines = node("div",null,"boardOptions");
         const drawLines = () => {
           const groups = more.filter(([p])=>p.book===menu.value);
@@ -663,9 +670,13 @@ const marketBoard = (() => {
           cut.setAttribute("aria-label","Alternate line for "+q.playerName);
           for (const [i,[p]] of groups.entries())
             cut.add(new Option(thresholdLabel(p)+(p.alternate?" · Alt":" · Main"),String(i)));
+          if (saved && groups.includes(saved)) cut.value=String(groups.indexOf(saved));
           const line = node("div",null,"boardPair");
           const update = () => {
             const group = groups[Number(cut.value)];
+            const picked = legs.find(leg=>legMatch(leg,q));
+            inspected = group.find(p=>picked && samePick(picked,p)) || group[0];
+            state.inspected = identity(inspected);
             line.replaceChildren(node("span",group[0].book+(group[0].alternate?" · Alt":"")), ...group.map(pick));
             updateBookButtons();
             showModel();

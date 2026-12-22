@@ -235,12 +235,17 @@ const researchShare = (() => {
   }
   // A saved quote can expire while the very same offer is still available.
   // Recheck the entire draft together, without touching the saved slip.
+  function recheckBook() {
+    const id = legs[0]?.bookId;
+    return legs.every(p=>p.bookId===id) && shareBooks.get(id);
+  }
   const recheck = byId("refreshFD");
   recheck.onclick = async () => {
-    if (recheck.disabled) return;
+    const book = recheckBook();
+    if (!book || recheck.disabled) return;
     const before = legs.slice();
     recheck.disabled = true;
-    recheck.textContent = "Checking FanDuel…";
+    recheck.textContent = "Checking " + book + "…";
     try {
       await loadBooks(true);
       if (legs.length !== before.length || before.some((p,i)=>legs[i] !== p)) return;
@@ -248,7 +253,7 @@ const researchShare = (() => {
       let confirmed = 0;
       legs = before.map(p => {
         if (pregameClosed(p) || legReport(p)?.status === "Out") return p;
-        const matches = offers.filter(q=>q.bookId === "fanduel" && samePick(p,q) &&
+        const matches = offers.filter(q=>q.bookId === p.bookId && samePick(p,q) &&
           eventLabel(quoteEvent(q)) === p.matchup &&
           Date.parse(q.updatedAt) <= Date.now() && Date.now()-Date.parse(q.updatedAt) < 300000);
         if (matches.length !== 1) return p;
@@ -263,7 +268,7 @@ const researchShare = (() => {
       byId("copyStatus").textContent = "Refresh unavailable. Review your picks.";
     } finally {
       recheck.disabled = false;
-      recheck.textContent = "Recheck FanDuel picks";
+      recheck.textContent = "Recheck " + (recheckBook() || book) + " picks";
     }
   };
   function requestRows(picks, allowDelayed = false) {
@@ -438,5 +443,5 @@ const researchShare = (() => {
   byId("copyResearch").onclick = () => share(false);
   addEventListener("DOMContentLoaded", preview);
   addEventListener("hashchange", preview);
-  return { individual, update };
+  return { individual, update, recheckBook };
 })();

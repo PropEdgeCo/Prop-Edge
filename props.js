@@ -492,7 +492,7 @@ function renderMarkets(profile, root) {
       const remembered = filters.picks.get(key);
       const initial =
         offers.find(q => remembered &&
-          ["event", "player", "market", "format", "bookId", "book", "side", "line", "price"]
+          ["event", "player", "market", "format", "bookId", "book", "side", "line", "price", "providerStart", "alternate"]
             .every(field => q[field] === remembered[field]) &&
           selectionKey(q) === selectionKey(remembered)) ||
         offers.find((q) => legs.some((p) => samePick(p, q))) || offers[0];
