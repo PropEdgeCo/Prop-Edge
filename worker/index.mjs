@@ -1,6 +1,6 @@
 import {transfer} from "./handoff.mjs";
 import { DurableObject } from "cloudflare:workers";
-import { cacheRow, storagePlan, refresh, route, select } from "./service.mjs";
+import { cacheRow, storagePlan, writeDetails, refresh, route, select } from "./service.mjs";
 
 export class Board extends DurableObject {
   constructor(ctx, env) {
@@ -49,17 +49,7 @@ export class Board extends DurableObject {
       const old = this.read(league);
       if (old?.at >= at) return;
       const { summaries, details } = storagePlan(games);
-      const index = [];
-      for (const [i, game] of details.entries()) {
-        const k = league + i;
-        try { this.write(k, game); }
-        catch (error) {
-          if(error.message!=="row size") throw error;
-          for(const rows of Object.values(players)) for(const row of rows) row.splice(8);
-          this.write(k,game);
-        }
-        index.push(Object.keys(game.players));
-      }
+      const index = writeDetails(details, (i, game) => this.write(league + i, game));
       for (let i = index.length; i < (old?.index.length || 0); i++)
         this.sql.exec("DELETE FROM cache WHERE k=?", league + i);
       this.write(league, { at, index, summaries });
