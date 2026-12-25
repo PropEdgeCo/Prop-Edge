@@ -33,9 +33,13 @@ async function fits(page) {
     ),
   ).toEqual([]);
 }
+test.describe("empty line snapshot", () => {
+test.use({ serviceWorkers: "block" }); // Keep the mocked response visible to WebKit.
 for (const width of [320, 390, 1280]) {
   test("search to main and alternate lines at " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    // Published NFL snapshots change independently of the no-offers fixture.
+    await page.route("**/data/nfl-lines.html",r=>r.fulfill({contentType:"text/html",body:""}));
     await findPlayer(page);
     await expect(page.locator(".marketTitle")).toContainText("no book lines");
     await expect(page.locator(".history")).toHaveCount(0);
@@ -105,6 +109,7 @@ for (const width of [320, 390, 1280]) {
     );
   });
 }
+});
 test("exclude expired, missing and unrelated quotes", async ({ page }) => {
   await findPlayer(page);
   await offers(page, [

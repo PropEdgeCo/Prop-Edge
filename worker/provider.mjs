@@ -166,8 +166,12 @@ export function normalize(e, ctx, now) {
         (m.period != null && !/^(q[1-4]|h[12])$/.test(m.period)) ||
         m.suspended_at ||
         !(t <= now && now - t < 600000)
-      )
+      ) {
+        if (ctx.audit && stat) note(m.suspended_at ? "suspendedMarkets" :
+          !Object.hasOwn(markets[league],stat) ? "unsupportedMarkets" :
+          !(t <= now && now-t < 600000) ? "expiredOrInvalidMarkets" : "unsupportedPeriods");
         continue;
+      }
       for (const o of m.outcomes) {
         const parsed = shape(o, m, stat);
         if (
@@ -178,8 +182,11 @@ export function normalize(e, ctx, now) {
           o.payout_multiplier != null ||
           o.allowed_wager_types != null ||
           Date.parse(o.last_seen_at) !== t
-        )
+        ) {
+          if (ctx.audit) note(!parsed ? "unsupportedShape" :
+            Date.parse(o.last_seen_at)!==t ? "timestampMismatch" : "priceOrRestrictions");
           continue;
+        }
         const [name, side, line, alt, format] = parsed;
         if (!clean(name)) continue;
         const market = markets[league][stat] + (m.period ? "_" + m.period : "");
@@ -370,9 +377,7 @@ export async function collect(
   compact = false,
 ) {
   if (!key) throw Error("no key");
-  const url = oddsURL(ctx.league);
-  if (compact && ctx.league === "NBA")
-    url.searchParams.set("bookmakers", "fanduel,draftkings,thescorebet");
+  const url = oddsURL(ctx.league, compact);
   const res = await fetcher(url, {
     headers: { "X-API-Key": key },
     redirect: "manual",

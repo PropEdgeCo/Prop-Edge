@@ -36,6 +36,28 @@ export function storagePlan(games) {
   }
   return {summaries, details};
 }
+// Split on player boundaries only. A single lookup must still see every
+// alternate and private link reference for that player in exactly one row.
+export function writeDetails(details, write) {
+  const index = [];
+  function save(game) {
+    if (index.length >= 30) throw Error("board size");
+    try {
+      write(index.length, game);
+    } catch (error) {
+      if (error.message !== "row size") throw error;
+      const entries = Object.entries(game.players);
+      if (entries.length < 2) throw error;
+      const mid = Math.floor(entries.length / 2);
+      save({...game, players:Object.fromEntries(entries.slice(0,mid))});
+      save({...game, players:Object.fromEntries(entries.slice(mid))});
+      return;
+    }
+    index.push(Object.keys(game.players));
+  }
+  details.forEach(save);
+  return index;
+}
 export function claim(prior, now) {
   const day = Math.floor(now / 86400000);
   const slot = Math.floor(now / cadence);
@@ -80,7 +102,7 @@ export async function refresh(
     let state = "schedule";
     // Never combine a partial or previous response with a new snapshot.
     const last = store.lastRefresh?.(league);
-    const compact = league === "NBA" && (
+    const compact = (
       last?.probeAt > now ||
       (last?.mode !== "priority" && ["processing","storage","checking"].includes(last?.state))
     );
@@ -110,9 +132,9 @@ export async function refresh(
       try {
         games = await request(compact,now);
       } catch (error) {
-        // Only a confirmed oversized NBA event qualifies. Try one smaller
+        // Only a confirmed oversized event qualifies. Try one smaller
         // response within this slot, reserving it before any network work.
-        if (nfl || compact || state !== "processing" || processingReason(error)!=="event-size")
+        if (compact || state !== "processing" || processingReason(error)!=="event-size")
           throw error;
         probeAt = now + 12 * cadence;
         const retryAt = now + Math.max(0,Date.now()-began);

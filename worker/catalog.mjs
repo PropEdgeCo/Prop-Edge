@@ -80,7 +80,7 @@ export const markets = {
     defensive_interceptions: "def_interceptions",
   },
 };
-export function oddsURL(league) {
+export function oddsURL(league, priority = false) {
   if (!Object.hasOwn(sports, league)) throw Error("league");
   const url = new URL(
     "https://api.prop-line.com/v1/sports/" + sports[league] + "/odds",
@@ -91,6 +91,8 @@ export function oddsURL(league) {
       .map((k) => "player_" + k)
       .join(","),
   );
+  if (priority) url.searchParams.set("bookmakers",
+    league === "NFL" ? "fanduel,draftkings" : "fanduel,draftkings,thescorebet");
   url.searchParams.set("period", "all");
   url.searchParams.set("includeBookIds", "true");
   url.searchParams.set("max_age", "600");

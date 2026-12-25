@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cacheRow, storagePlan, claim, refresh, select, route, origin } from "./service.mjs";
+import { cacheRow, storagePlan, writeDetails, claim, refresh, select, route, origin } from "./service.mjs";
 import { collect, events, indexRoster, normalize } from "./provider.mjs";
 const now = Date.parse("2026-12-17T18:00Z"),
   stamp = new Date(now).toISOString();
@@ -709,4 +709,61 @@ test("spread-only fixtures cannot crowd player games out of storage",()=>{
   assert.deepEqual(select({at:now,games:summaries},null,now),
                    select({at:now,games},null,now));
   assert.throws(()=>storagePlan(Array(31).fill(detailed)),/board size/);
+});
+
+test("oversized NFL response recovers exactly once without losing NBA or widening filters",async()=>{
+  let budget;
+  const last={},calls=[],saved=[];
+  const store={budget:()=>budget,reserve:value=>{budget={...value}},
+    lastRefresh:league=>last[league],
+    record:(league,at,state,info)=>{last[league]={state,...info}},
+    publish:(league,at,games)=>saved.push({league,at,games})};
+  const nfl={week:15,players:[{...player,id:"00-0000001",confirmed:true,week:15,last_recorded_team:"BUF"}],
+    fixtures:[["2026-12-17","CHI","BUF"]]};
+  const game=event([{...outcome,player_team:"Buffalo Bills"}],{key:"player_pass_yds"});
+  Object.assign(game,{sport_key:"football_nfl",home_team:"Buffalo Bills",away_team:"Chicago Bears"});
+  const tick=at=>refresh(store,"test",at,async path=>path.startsWith("nfl")?nfl:roster,async url=>{
+    const scope=url.searchParams.get("bookmakers");
+    calls.push(scope);
+    if(url.pathname.includes("basketball")) return ok();
+    if(!scope)return new Response('[{"padding":"'+"x".repeat(16000001)+'"}]',{headers:ok().headers});
+    assert.equal(scope,"fanduel,draftkings");
+    assert.equal(budget.recoveries,1);
+    return Response.json([game],{headers:ok().headers});
+  });
+  await Promise.all([tick(now),tick(now)]);
+  assert.deepEqual(calls,[null,"fanduel,draftkings",null]);
+  assert.equal(last.NFL.state,"ok");
+  assert.equal(last.NBA.state,"ok");
+  assert.equal(select(saved[0],"00-0000001",now).games[0].offers[0].bookId,"draftkings");
+  await tick(now+300000);
+  assert.deepEqual(calls.slice(3),["fanduel,draftkings",null]);
+  assert.equal(budget.recoveries,1);
+  assert.equal(budget.count,4);
+});
+
+test("large fixtures split without losing either player's transfer references",()=>{
+  const game=normalize(event(),ctx,now);
+  const row=game.players[player.id][0];
+  const players={};
+  for(const id of ["111","222"]) players[id]=[[...row.slice(0,8),id.repeat(320000)]];
+  const large={...game,players};
+  const chunks=[];
+  const index=writeDetails([large],(i,g)=>chunks[i]=JSON.parse(cacheRow(g)));
+  assert.deepEqual(index,[["111"],["222"]]);
+  for(const [i,[id]] of index.entries()) {
+    assert.equal(chunks[i].players[id][0][8].length,960000);
+    assert.equal(select({at:now,games:[chunks[i]]},id,now).games[0].offers[0].privateId,undefined);
+  }
+  assert.throws(()=>writeDetails([game],()=>{throw Error("row size")}),/row size/);
+  assert.throws(()=>writeDetails(Array(31).fill(game),()=>{}),/board size/);
+  assert.throws(()=>writeDetails([large],()=>{throw Error("database")}),/database/);
+});
+
+test("operator diagnostics distinguish suspended, expired and mismatched timestamps without exposing prices",()=>{
+  const audit={};
+  const context={...ctx,audit};
+  for(const market of [{suspended_at:stamp},{last_update:new Date(now-610000).toISOString()},{last_update:new Date(now-100).toISOString()}])
+    assert.equal(normalize(event([outcome],market),context,now),undefined);
+  assert.deepEqual(audit,{suspendedMarkets:1,expiredOrInvalidMarkets:1,timestampMismatch:1});
 });

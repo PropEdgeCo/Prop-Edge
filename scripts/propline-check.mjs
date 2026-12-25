@@ -59,13 +59,14 @@ for (const [league, sport] of Object.entries(sports)) {
       [...keys].sort().join(","),
       [...periods].sort().join(","),
     );
-    const url = oddsURL(league);
+    // Exercise the recovery scope within the existing four-request ceiling.
+    const url = oddsURL(league, true);
+    console.log(league, "priority sample", url.searchParams.get("bookmakers"));
     const query = [...keys].filter(
       (k) => k.startsWith("player_") && !k.includes("fantasy"),
     );
     if (!query.length) continue;
     console.log("requested", url.searchParams.get("markets"));
-    url.searchParams.set("period", "all");
     const res = await request(url);
     let maxBytes = 0,
       totalBytes = 0,
@@ -79,6 +80,7 @@ for (const [league, sport] of Object.entries(sports)) {
       largest = 0;
     const counts = {},
       accepted = {},
+      byBook = {},
       shapes = {},
       now = Date.now();
     const add = (obj, k) => (obj[k] = (obj[k] || 0) + 1);
@@ -141,6 +143,7 @@ for (const [league, sport] of Object.entries(sports)) {
           largest = Math.max(largest, rows.length);
           for (const q of rows) {
             add(accepted, q[0]);
+            add(byBook, q[1]);
             if (q[6]) alts++;
             if (q[7] === "milestone") milestones++;
             if (q[7] === "binary") binary++;
@@ -155,6 +158,7 @@ for (const [league, sport] of Object.entries(sports)) {
         counts,
         shapes,
         accepted,
+        byBook,
         maxBytes,
         totalBytes,
         alts,
@@ -169,6 +173,8 @@ for (const [league, sport] of Object.entries(sports)) {
   } catch (error) {
     console.error("No verified results for " + league, processingReason(error));
     process.exitCode = 1;
-    break;
+    // A local size failure must not suppress the other sport. Stop on
+    // authentication, quota, connection and unexpected provider failures.
+    if (processingReason(error) !== "event-size") break;
   }
 }
