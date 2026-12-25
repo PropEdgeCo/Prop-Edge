@@ -1,4 +1,4 @@
-import { sports, markets, binary, books, teams, oddsURL } from "./catalog.mjs";
+import { sports, markets, binary, books, teams, nbaCodes, oddsURL } from "./catalog.mjs";
 const clean = (name) =>
   typeof name === "string"
     ? name
@@ -146,6 +146,9 @@ export function normalize(e, ctx, now) {
     [away, home].map((team) => {
       const full = team === away ? e.away_team : e.home_team;
       const names = new Set([full]);
+      if (league === "NBA" && Object.hasOwn(nbaCodes, team)) {
+        names.add(nbaCodes[team] + " " + team);
+      }
       if (league === "NFL") {
         const mascot = teams[team].split(" ").at(-1);
         names.add(team + " " + mascot);
@@ -219,7 +222,11 @@ export function normalize(e, ctx, now) {
               !ctx.external.has(p) ||
               o.player_id === ctx.external.get(p)) &&
             (league !== "NBA" || p.records > 0 || !!o.player_team) &&
-            (!o.player_team || labels.get(team).has(o.player_team))
+            (!o.player_team || labels.get(team).has(o.player_team) ||
+              // A single component needs independent ID and exact name corroboration.
+              (league === "NBA" && identity === p && clean(name) === clean(p.name) &&
+                Object.hasOwn(nbaCodes, team) &&
+                (o.player_team === team || o.player_team === nbaCodes[team])))
           );
         });
         if (matches?.length !== 1) {
