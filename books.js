@@ -836,20 +836,18 @@ function updateBookButtons() {
       selected = prior && (b.researchOnly ? !prior.book && prior.line === q.line && prior.side === q.side : samePick(prior, q));
     const verb = selected ? "Remove" : prior ? "Replace" : "Add";
     if (b.classList.contains("tapOffer")) {
+      // Keep visible labels separated in both the DOM and the accessible name.
+      for (const child of [...b.children].slice(1))
+        if (child.previousSibling?.nodeType === Node.ELEMENT_NODE) child.before(" ");
       b.querySelector("strong").textContent =
         (selected ? "✓ " : prior ? "↔ " : "+ ") + pickLabel(q);
     } else b.textContent = verb;
     b.setAttribute("aria-pressed", String(!!selected));
-    b.setAttribute(
-      "aria-label",
-      verb +
-        " " +
-        q.playerName +
-        " " +
-        marketLabel(q.market) +
-        " " +
-        quoteLabel(q),
-    );
+    const label = b.classList.contains("tapOffer")
+      ? b.textContent + " · " + q.book +
+        (q.source === "PropLine" ? " · PropLine" : "")
+      : quoteLabel(q);
+    b.setAttribute("aria-label", [verb,q.playerName,marketLabel(q.market),label].join(" "));
   }
 }
 function priceText(price) {
