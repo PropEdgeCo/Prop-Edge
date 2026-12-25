@@ -63,3 +63,7 @@ The [documented odds markets](https://prop-line.com/docs) include `spreads`. Req
 After approval publish the Worker, check real pairs and player counts in both scheduled refreshes, then verify the v60 shell. Watch the existing event size and storage limits. No migration required. Restore the previous Worker version and revert the frontend with a new cache version if necessary.
 
 Spread-only games use the existing league summary and no player-detail row. At most 30 fixtures with player offers can consume detail rows. The summary remains subject to the same byte limit and atomic rollback. No schema migration or new public route is needed.
+
+### NBA player team matching
+
+The scheduled fixture must still match the date and both competing teams. In addition to the full team name, accept a franchise code plus its exact nickname from the directory. A bare NBA code or nickname also needs a unique matching external player ID and an exact normalized roster name. Reject conflicting components and IDs. Check the aggregate teamMismatch and abbreviatedTeam counts after rollout. Never infer a team from a suffix alone.

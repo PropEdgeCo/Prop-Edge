@@ -767,3 +767,34 @@ test("operator diagnostics distinguish suspended, expired and mismatched timesta
     assert.equal(normalize(event([outcome],market),context,now),undefined);
   assert.deepEqual(audit,{suspendedMarkets:1,expiredOrInvalidMarkets:1,timestampMismatch:1});
 });
+
+test("NBA franchise abbreviations agree with both the fixture and roster",async()=>{
+  const {nbaCodes}=await import("./catalog.mjs");
+  const {readFileSync}=await import("node:fs");
+  const directory=readFileSync(new URL("../directory.js",import.meta.url),"utf8")
+    .split("const basketballTeams = {")[1].split("};")[0];
+  assert.equal(Object.keys(nbaCodes).length,30);
+  assert.equal(new Set(Object.values(nbaCodes)).size,30);
+  for(const [team,code] of Object.entries(nbaCodes)){
+    const city=directory.split('"'+code+' ')[1].split('"')[0];
+    assert.ok(directory.replaceAll('"','').includes(team+': '+code+' '+city+','));
+    const away=team==="Celtics"?"Lakers":"Celtics";
+    const c=indexRoster("NBA",{...roster,players:[{...player,last_recorded_team:team}]},[["2026-12-17",away,team]]);
+    function read(player_team,player_id="nba:"+player.id,description=outcome.description){
+      const e=event([{...outcome,player_team,player_id,description}]);
+      e.home_team=city+" "+team;
+      e.away_team=away==="Celtics"?"Boston Celtics":"Los Angeles Lakers";
+      return normalize(e,c,now);
+    }
+    for(const label of [city+" "+team,code+" "+team,team,code]){
+      assert.equal(read(label).players[player.id].length,1);
+      assert.equal(read(label,"nba:777777"),undefined);
+    }
+    for(const label of [nbaCodes[away]+" "+team,code+" "+away,away,nbaCodes[away],"Other "+team])
+      assert.equal(read(label),undefined);
+    assert.equal(read(code,null),undefined);
+    assert.equal(read(team,null),undefined);
+    assert.equal(read(code,"nba:"+player.id,"Different Name"),undefined);
+    assert.equal(read(code+" "+team,null).players[player.id].length,1);
+  }
+});
