@@ -337,6 +337,21 @@ test("FanDuel uses the source kickoff and copies only the unchanged whole slip",
     renderLegs();
   });
   await expect(page.locator("#transferBook")).toContainText("Refresh FanDuel");
+  // Keep the synthetic event on explicit refresh instead of replacing it with the local Pages snapshot.
+  await page.evaluate(()=>{ loadBooks=async()=>bookEvent; });
+  await page.click("#transferBook");
+  await expect(modal).toContainText("Waiting for fresh");
+  await expect(modal.locator("a")).toHaveCount(0);
+  await page.evaluate(()=>{for(const q of bookEvent.offers)q.updatedAt=new Date().toISOString()});
+  await modal.getByText("Recheck FanDuel lines").click();
+  await expect(modal.locator("a")).toHaveAttribute("href",url);
+  await page.evaluate(()=>bookEvent.offers[0].updatedAt=new Date(Date.now()-1000).toISOString());
+  await modal.getByText("Copy FanDuel link").click();
+  await expect(modal.locator("a")).toHaveCount(0);
+  await page.evaluate(()=>bookEvent.offers[0].price++);
+  await modal.getByText("Recheck FanDuel lines").click();
+  await expect(modal).toContainText("unavailable");
+  await expect(modal.locator("a")).toHaveCount(0);
 });
 
 for (const [id,book] of [["draftkings","DraftKings"],["fanduel","FanDuel"]])
@@ -376,6 +391,9 @@ for (const [id,book] of [["draftkings","DraftKings"],["fanduel","FanDuel"]])
       ["999010","Lakers @ Celtics","points",id,"Over",23.5,-110],
       ["999011","Bulls @ Heat","points",id,"Under",24.5,-110],
     ]);
+    await modal.getByText("Verify 2 picks at "+book).click();
+    await expect(modal.locator("details")).toContainText("Lakers @ Celtics");
+    await expect(modal.locator("details")).toContainText("Under 24.5");
     await modal.getByText("Copy "+book+" link").click();
     expect(await page.evaluate(()=>window.copied)).toBe(url);
     await modal.getByText("Share "+book+" link").click();

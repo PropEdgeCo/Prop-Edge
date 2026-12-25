@@ -215,3 +215,22 @@ test("one synchronous slip scan cannot keep an expired price active",async({page
   expect(evidence.calls).toBe(evidence.before);
   expect(evidence.after).toBe(evidence.before-1);
 });
+
+test("fresh main line leads while delayed prices remain labeled and accessible",async({page})=>{
+  const main=await openBoard(page,"NBA");
+  await page.evaluate(()=>{
+    const game=bookEvent;
+    const picks=game.offers.filter(q=>q.player!=="unknown" && q.player!=="expired" && !q.alternate && q.market==="points");
+    for(const q of picks){
+      Object.assign(q,{book:"FanDuel",bookId:"fanduel",source:"PropLine",updatedAt:new Date(Date.now()-310000).toISOString()});
+      game.offers.push({...q,book:"DraftKings",bookId:"draftkings",updatedAt:new Date().toISOString()});
+    }
+    game.offers=game.offers.filter(q=>!q.alternate);
+    refreshBooks();
+  });
+  const row=page.locator(".boardPlayer").filter({hasText:main.playerName}).first();
+  await expect(row.locator(".boardName")).toContainText("DraftKings");
+  await row.locator(".boardAlts summary").click();
+  await expect(row.locator(".boardAlts .boardPick").first()).toHaveAccessibleName(/Delayed/);
+  await expect(row.locator(".boardAlts .boardPick").first()).toBeVisible();
+});

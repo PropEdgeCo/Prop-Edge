@@ -600,11 +600,15 @@ const marketBoard = (() => {
       for (const side of sides) if (side[i]) ids.push(side[i].player);
     return ids;
   }
+  function delayed(q) {
+    return q.source === "PropLine" && Date.now()-Date.parse(q.updatedAt)>=300000;
+  }
   function pick(q) {
     const b = action("",()=>toggleBookPick(q),"boardPick");
     b.quote = q;
     b.dataset.side = q.side;
     b.append(node("strong",pickLabel(q))," ",node("span",priceText(q.price)));
+    if (delayed(q)) b.append(node("small","Delayed"));
     return b;
   }
   function bookOrder(q) {
@@ -622,7 +626,7 @@ const marketBoard = (() => {
     }
     return [...groups.values()].flat().map(r=>r.sort((a,b)=>a.side.localeCompare(b.side)))
       .sort((a,b)=>Number(!!a[0].alternate)-Number(!!b[0].alternate) ||
-        b.length-a.length || bookOrder(a[0])-bookOrder(b[0]) || a[0].book.localeCompare(b[0].book) || a[0].line-b[0].line);
+        Number(a.some(delayed))-Number(b.some(delayed)) || b.length-a.length || bookOrder(a[0])-bookOrder(b[0]) || a[0].book.localeCompare(b[0].book) || a[0].line-b[0].line);
   }
   function player(g, quotes, state) {
     const [first,...more] = pair(quotes);
