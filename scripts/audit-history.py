@@ -30,6 +30,8 @@ def audit(league):
             games = data
             if len(games) != player["records"]:
                 raise ValueError(f"Wrong record count for {pid}")
+            if "lastPlayedDate" in player and player["lastPlayedDate"] != (games[0][0] if games else None):
+                raise ValueError(f"Wrong last played date for {pid}")
         else:
             if any(data[k] != index[k] for k in ("season", "retrieved_at")) or data["id"] != pid:
                 raise ValueError(f"Mixed profile generations for {pid}")

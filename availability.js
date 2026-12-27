@@ -181,6 +181,8 @@ function showRosterAlerts() {
   }
 }
 function updateReports() {
+  for (const panel of document.querySelectorAll("#seasonBoard .formSheet[open]"))
+    panel.refreshProjections?.();
   showRosterAlerts();
   showAvailability($("gameReports"), sport);
   showAvailability($("teamReports"), sport, { team: teamFilter.value });

@@ -473,3 +473,9 @@ See [player research verification](docs/verification/v53/README.md) and EHR_PROG
 - Pages v65 matched the merged files. The approved #66 Worker was verified byte for byte. Its first scheduled NFL refresh recovered 28 games with 14 priced. Diagnostic 51841261338 counted 26,237 accepted NFL offers. NBA had 8,983 team mismatches, zero accepted player offers and three spread fixtures. Aggregate logs cannot establish the exact spelling used by the feed.
 - Recognize only explicit NBA team labels corroborated by the directory and fixture. Single-component labels require matching external ID and normalized name. Tests cover all 30 franchises including reversed and conflicting codes. 29 Worker tests passed, Wrangler dry run succeeded. No UI, extra calls, paid services or matching changes for NFL.
 - After separate owner approval, deploy, compare NBA listings and recheck NFL. Use the remaining manual dispatch only within quota on merged main. Restore Worker b3c5fae2-74c5-4173-8f11-acab5e94d859 on regression.
+
+## December 27, 2026 — game-day coverage and v66
+
+- [x] Updated NBA records through Dec 26 and published the forecast refresh on v65. Opened all 21 matchups in the production builder. Generated one exact two-game browser link per sport per book, with one separate DraftKings conflict. No installed-app acceptance test.
+- [x] Candidate rechecks dated NFL Out reports and NBA participation, renders projection details on demand, prioritizes transferable pairs within equivalent lines, labels missing links and explains withheld markets. Follow successful trusted main history updates with a forecast refresh in direct mode. No Worker or paid changes.
+- [ ] Check [evidence and limitations](docs/verification/v66/README.md), review CI and obtain approval. Verify v66 upgrade, history and follow-on job after release. Monitor incomplete book coverage, transfer conflicts and timeouts. Keep native handoff separate.
