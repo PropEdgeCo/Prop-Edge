@@ -234,3 +234,26 @@ test("fresh main line leads while delayed prices remain labeled and accessible",
   await expect(row.locator(".boardAlts .boardPick").first()).toHaveAccessibleName(/Delayed/);
   await expect(row.locator(".boardAlts .boardPick").first()).toBeVisible();
 });
+
+test("no-link offers stay selectable for research without displacing a transferable pair",async({page})=>{
+  const main=await openBoard(page,"NBA");
+  await page.evaluate(()=>{
+    const game=bookEvent;
+    const picks=game.offers.filter(q=>q.player!=="unknown" && q.player!=="expired" && !q.alternate && q.market==="points");
+    for(const q of picks){
+      Object.assign(q,{book:"FanDuel",bookId:"fanduel",source:"PropLine",canLink:false});
+      game.offers.push({...q,book:"DraftKings",bookId:"draftkings",canLink:true});
+    }
+    game.offers=game.offers.filter(q=>!q.alternate);
+    refreshBooks();
+  });
+  const row=page.locator(".boardPlayer").filter({hasText:main.playerName}).first();
+  await expect(row.locator(".boardName")).toContainText("DraftKings");
+  await row.locator(".boardAlts summary").click();
+  const over=row.locator('.boardAlts .boardPick[data-side="Over"]');
+  await expect(over).toHaveAccessibleName(/No link.*FanDuel/);
+  await over.click();
+  await expect(page.locator("#transferBook")).toBeHidden();
+  expect(await page.evaluate(()=>legs.map(p=>p.bookId))).toEqual(["fanduel"]);
+  await checkWidths(page);
+});

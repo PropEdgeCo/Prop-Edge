@@ -603,12 +603,17 @@ const marketBoard = (() => {
   function delayed(q) {
     return q.source === "PropLine" && Date.now()-Date.parse(q.updatedAt)>=300000;
   }
+  function noTransfer(q) {
+    return q.source === "PropLine" && ["fanduel","draftkings"].includes(q.bookId) &&
+      (!q.canLink || q.requiresSelection);
+  }
   function pick(q) {
     const b = action("",()=>toggleBookPick(q),"boardPick");
     b.quote = q;
     b.dataset.side = q.side;
     b.append(node("strong",pickLabel(q))," ",node("span",priceText(q.price)));
-    if (delayed(q)) b.append(node("small","Delayed"));
+    if (delayed(q)) b.append(" ",node("small","Delayed"));
+    else if (noTransfer(q)) b.append(" ",node("small","No link"));
     return b;
   }
   function bookOrder(q) {
@@ -624,9 +629,11 @@ const marketBoard = (() => {
       if (!row) rows.push(row=[]);
       row.push(q);
     }
+    const ready = group => group.every(q=>q.source==="PropLine" && q.canLink &&
+      !q.requiresSelection && ["fanduel","draftkings"].includes(q.bookId));
     return [...groups.values()].flat().map(r=>r.sort((a,b)=>a.side.localeCompare(b.side)))
       .sort((a,b)=>Number(!!a[0].alternate)-Number(!!b[0].alternate) ||
-        Number(a.some(delayed))-Number(b.some(delayed)) || b.length-a.length || bookOrder(a[0])-bookOrder(b[0]) || a[0].book.localeCompare(b[0].book) || a[0].line-b[0].line);
+        Number(a.some(delayed))-Number(b.some(delayed)) || b.length-a.length || Number(ready(b))-Number(ready(a)) || bookOrder(a[0])-bookOrder(b[0]) || a[0].book.localeCompare(b[0].book) || a[0].line-b[0].line);
   }
   function player(g, quotes, state) {
     const [first,...more] = pair(quotes);
@@ -810,6 +817,15 @@ const marketBoard = (() => {
     }
     const rows=[...grouped.values()].sort(([a],[b])=>starter(game,b)-starter(game,a) ||
       priority(game,a,key)-priority(game,b,key));
+    if (rows.length) lineModel.load(league).then(data=>{
+      if (!list.isConnected) return;
+      const market = data?.markets?.[key];
+      if (!market?.released) {
+        const reason = !data ? "data unavailable" : market?.n ?
+          "model checks not met" : "insufficient data";
+        list.before(node("small", "PE projection unavailable · " + reason, "muted"));
+      }
+    });
     const rendered = rows.map(group=>player(game,group,s));
     list.append(...rendered);
     updateBookButtons();

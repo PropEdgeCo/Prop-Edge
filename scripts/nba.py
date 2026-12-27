@@ -76,7 +76,7 @@ index=[]
 for p in players.values():
     logs=sorted(p.pop("games"),reverse=True)
     played = bool(logs and logs[0][:2] == [p["last_date"], p["last_recorded_team"]])
-    index.append({**p,"records":len(logs),"playedLastListing":played})
+    index.append({**p,"records":len(logs),"playedLastListing":played,"lastPlayedDate":logs[0][0] if logs else None})
     (dest/(p["id"]+".json")).write_text(json.dumps(logs,separators=(",",":")))
 data=dict(season=year,asof=max(p["last_date"] for p in index),keys=labels,players=sorted(index,key=lambda p:p["name"]),fixtures=sorted(fixtures.values()),defense=defense)
 from lineups import nba_starts

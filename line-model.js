@@ -25,12 +25,25 @@ const lineModel = (() => {
       });
     return entry.pending;
   }
-  function eligible(r, league, data) {
+  // The schedule has no per-player logs. A roster listing can include a DNP.
+  // Older indexes only confirm the last played date for players who appeared.
+  function historyIndex(index) {
+    return new Map(index.players.map(p => [p.id, p]));
+  }
+  function currentRecord(r, index) {
+    if (!index) return true;
+    const player = index.get(r.id);
+    if (!player || !player.records || player.last_recorded_team !== r.team) return false;
+    const last = player.lastPlayedDate || (player.playedLastListing && player.last_date);
+    return !last || last === r.through;
+  }
+  function eligible(r, league, data, index) {
     const now = Date.now(),
       start = Date.parse(r.start),
       issued = Date.parse(r.issued);
     return (
       r.version === version &&
+      currentRecord(r, index) &&
       r.league === league.toLowerCase() &&
       data.markets[r.market]?.released === true &&
       issued <= now &&
@@ -45,7 +58,7 @@ const lineModel = (() => {
       ) &&
       r.low <= r.median &&
       r.median <= r.high &&
-      (league !== "NFL" || designation(r.id, r.team, r)?.status !== "Out")
+      (league !== "NFL" || designation(r.id, r.team, { league, date:r.date, away:r.away, home:r.home })?.status !== "Out")
     );
   }
   function context(d, league) {
@@ -165,34 +178,42 @@ const lineModel = (() => {
     }
     return plot;
   }
+  // Published forecasts already passed the historical sample checks. This
+  // schedule view has no individual game log. Recheck eligibility at display.
   async function matchup(panel, league, date, teams) {
-    const data = await load(league);
-    if (!data) return;
-    if (games.length < 10)
-      return { reason: "Fewer than 10 prior regular-season games." };
-    const rows = data.rows.filter(
-      (r) =>
-        r.date === date &&
-        teams.includes(r.team) &&
-        teams.includes(r.opp) &&
-        eligible(r, league, data),
+    const [data, index] = await Promise.all([
+      load(league),
+      league === "NBA" ? localJSON("nba/index").then(historyIndex).catch(() => new Map()) : null,
+    ]);
+    if (!panel.isConnected || !panel.open) return;
+    const existing = panel.querySelector(":scope > .matchProjections");
+    const rows = (data?.rows || []).filter(r =>
+      r.date === date && teams.includes(r.away) && teams.includes(r.home) &&
+      (r.team === r.away ? r.opp === r.home : r.opp === r.away) &&
+      eligible(r, league, data, index)
     );
-    if (!rows.length) return;
-    const list = disclosure("PE Projections (" + rows.length + ")");
-    for (const r of rows)
-      list.append(
-        node(
-          "p",
-          r.team +
-            " · " +
-            r.name +
-            " · " +
-            marketLabel(r.market) +
-            " " +
-            fmt(r.estimate),
-        ),
-      );
-    panel.append(list);
+    if (!rows.length) {
+      existing?.remove();
+      return;
+    }
+    const list = existing || disclosure("");
+    list.classList.add("matchProjections");
+    const summary = list.firstElementChild;
+    const paint = () => {
+      const current = rows.filter(r => eligible(r, league, data));
+      summary.textContent = "PE Projections (" + current.length + ")";
+      list.replaceChildren(summary);
+      if (!current.length) return list.remove();
+      if (!list.open) return;
+      const fragment = document.createDocumentFragment();
+      for (const r of current)
+        fragment.append(node("p", r.team + " · " + r.name + " · " +
+          marketLabel(r.market) + " " + fmt(r.estimate)));
+      list.append(fragment);
+    };
+    list.ontoggle = paint;
+    if (!existing) panel.append(list);
+    paint();
   }
   function history(games, day) {
     const today = new Date().toLocaleDateString("sv-SE", {
@@ -351,6 +372,7 @@ const lineModel = (() => {
   return {
     version,
     eligible,
+    historyIndex,
     rates,
     hit,
     load,

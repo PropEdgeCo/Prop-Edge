@@ -454,3 +454,65 @@ test("PE EHR grades the same mass at alternate lines without leaking a percentag
   const result=await page.evaluate(()=>[1.5,2,2.5,3].map(line=>lineModel.rates([[1,20],[2,100],[3,80]],line)));
   expect(result).toEqual([{Over:.9,Under:.1,Push:0},{Over:.4,Under:.1,Push:.5},{Over:.4,Under:.6,Push:0},{Over:0,Under:.6,Push:.4}]);
 });
+
+test("matchup projections follow the exact game and current Out report", async ({page}) => {
+  await page.goto("/");
+  await page.click(".quick [data-page=games]");
+  const panel=page.locator("#seasonBoard article .formSheet").first();
+  await expect(panel).toBeVisible();
+  const game=await page.evaluate(async()=>{
+    await checkReports();
+    const data=await lineModel.load("NFL");
+    const date=document.querySelector('[aria-label="Game date"]').value;
+    const [,away,home]=slates.get("NFL").find(g=>g[0]===date);
+    const now=Date.now();
+    const row={id:"00-0000100",name:"Fixture One",version:lineModel.version,
+      date,through:"2020-01-01",league:"nfl",away,home,team:home,opp:away,
+      issued:new Date(now-60000).toISOString(),start:new Date(now+3600000).toISOString(),
+      market:"receptions",estimate:4.5,low:1,high:7,median:4,variance:3};
+    data.markets.receptions={through:"2021-01-01",released:true};
+    data.rows=[row,{...row,id:"00-0000101",name:"Fixture Two"},
+      {...row,id:"00-0000102",name:"Different game",away:"OTHER",opp:"OTHER"},
+      {...row,id:"00-0000103",name:"Started",start:new Date(now-1000).toISOString()}];
+    availability=null;
+    return {date,away,home,team:home,id:row.id,name:row.name,status:"Out"};
+  });
+  await panel.locator(":scope > summary").click();
+  const projections=panel.locator(".matchProjections");
+  await expect(projections.locator("summary")).toHaveText("PE Projections (2)");
+  await expect(projections.locator("p")).toHaveCount(0);
+  await projections.locator("summary").click();
+  await expect(projections.locator("p")).toHaveCount(2);
+  await expect(projections).toContainText("Fixture One");
+  await page.evaluate(r=>{
+    availability={published:new Date().toISOString(),reports:[{...r,date:"2020-01-01"}]};
+    updateReports();
+  },game);
+  await expect(projections.locator("p")).toHaveCount(2);
+  await page.evaluate(r=>{
+    availability.reports=[r];
+    updateReports();
+  },game);
+  await expect(projections.locator("p")).toHaveCount(1);
+  await expect(projections).toContainText("Fixture Two");
+  await expect(projections).not.toContainText("Fixture One");
+  await panel.locator(":scope > summary").click();
+  await panel.locator(":scope > summary").click();
+  await expect(panel.locator(".matchProjections")).toHaveCount(1);
+});
+
+test("NBA summaries require the latest played game and ignore DNP listings", async ({page}) => {
+  await page.goto("/");
+  const matches = await page.evaluate(() => {
+    const now = Date.now();
+    const row = {id:"fixture",version:lineModel.version,league:"nba",team:"A",away:"A",home:"B",
+      date:"2026-12-27",through:"2026-12-20",market:"points",estimate:19,median:19,
+      low:10,high:28,variance:20,issued:new Date(now-1000),start:new Date(now+3600000)};
+    const data = {markets:{points:{released:true,through:"2025-05-01"}}};
+    const p = {id:row.id,records:20,last_recorded_team:"A",last_date:"2026-12-26",playedLastListing:false};
+    return [p,{...p,playedLastListing:true},{...p,lastPlayedDate:"2026-12-25"},
+      {...p,lastPlayedDate:row.through},{...p,last_recorded_team:"B"}]
+      .map(x=>lineModel.eligible(row,"NBA",data,lineModel.historyIndex({players:[x]})));
+  });
+  expect(matches).toEqual([true,false,false,true,false]);
+});

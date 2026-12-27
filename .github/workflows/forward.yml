@@ -5,18 +5,32 @@ on:
   push:
     branches: [main]
     paths: [scripts/ehr_publish.py, scripts/ehr_features.py, scripts/ehr_lines.py, data/ehr-v2/season.json, data/ehr-v2/baselines.json, .github/workflows/forward.yml]
+  # Data published by GITHUB_TOKEN does not trigger another push workflow.
+  # Read current main directly. Never use artifacts or code from the triggering run.
+  workflow_run:
+    workflows: ['NBA historical data', 'NFL data validation']
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: write
 concurrency: forward-tracking
 jobs:
   record:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.event != 'pull_request' &&
+        vars.DATA_PUBLICATION != 'review'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 128
       - run: python3 scripts/ehr_publish.py
       - run: python3 scripts/ehr_lines.py

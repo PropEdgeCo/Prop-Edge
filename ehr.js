@@ -351,6 +351,7 @@ const ehr = (() => {
       let revision = 0,
         page = saved.page || 0;
       const loaded = new Set();
+      const historyIndex = nba ? lineModel.historyIndex(roster) : null;
       function gameChanged(initial = false) {
         const g = slate.find((x) => eventLabel(x) === selectGame.value);
         const teams = [g.away, g.home];
@@ -397,7 +398,7 @@ const ehr = (() => {
         const predictions = (data?.rows || []).filter(
           (r) =>
             eventLabel(r) === eventLabel(g) &&
-            lineModel.eligible(r, league, data),
+            lineModel.eligible(r, league, data, historyIndex),
         );
         const main = (p) =>
           nba

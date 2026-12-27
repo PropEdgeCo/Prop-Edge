@@ -1278,7 +1278,10 @@ function matchupSheet(games, date, teams, league, pair = false) {
   const panel = disclosure(pair ? "Matchup research" : "Team cheatsheet");
   panel.classList.add("formSheet");
   panel.append(ehr.shortcut(league,"EHR · Model results →"));
-  panel.addEventListener("toggle",()=>{if(panel.open) lineModel.matchup(panel,league,date,teams)}, {once:true});
+  panel.refreshProjections = () => {
+    if (panel.open) return lineModel.matchup(panel, league, date, teams);
+  };
+  panel.addEventListener("toggle", panel.refreshProjections);
   if (league === "NFL") return defenseSheet(panel, teams, league);
   const limit = node("select", null, "search");
   limit.setAttribute("aria-label", "Games per team");
