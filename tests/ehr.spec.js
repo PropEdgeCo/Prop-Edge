@@ -469,7 +469,7 @@ test("matchup projections follow the exact game, current Out report and kickoff"
     const now=Date.now();
     const row={id:"00-0000100",name:"Fixture One",version:lineModel.version,
       date,through:"2020-01-01",league:"nfl",away,home,team:home,opp:away,
-      issued:new Date(now-60000).toISOString(),start:new Date(now+3600000).toISOString(),
+      issued:new Date(now-60000).toISOString(),start:new Date(now+120000).toISOString(),
       market:"receptions",estimate:4.5,low:1,high:7,median:4,variance:3};
     data.markets.receptions={through:"2021-01-01",released:true};
     data.rows=[row,{...row,id:"00-0000101",name:"Fixture Two"},
@@ -502,7 +502,8 @@ test("matchup projections follow the exact game, current Out report and kickoff"
   await panel.locator(":scope > summary").click();
   await panel.locator(":scope > summary").click();
   await expect(panel.locator(".matchProjections")).toHaveCount(1);
-  await page.clock.fastForward(3600001);
+  // Cross the fixture kickoff within the published snapshot cache window.
+  await page.clock.fastForward(120001);
   await expect(projections).toHaveCount(0);
 });
 
