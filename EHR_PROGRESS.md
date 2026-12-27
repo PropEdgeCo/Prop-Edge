@@ -109,3 +109,10 @@ Counts in order are fit, residual calibration, validation and test.
 ### Dec 27 game-day audit
 
 Reconciled the refreshed 96c14a1d snapshot with real browser logs at 14:36 UTC. Matchup counts after exact Out and played-date checks are 521 NFL and 2,249 NBA. Preserved frozen rows for grading. No model, probability gate or calibration changes. See [v66 reproduction](docs/verification/v66/README.md) for the optional as-of audit and limitations. Verify the automatic post-refresh job and migrated clients after owner approval.
+
+
+### Production stability audit
+
+- The Games matchup disclosure only rechecked projection eligibility on a toggle or injury report update. An open disclosure could retain an expired estimate past kickoff. The disclosure now schedules a redraw at the first visible kickoff and rechecks the same player, team, history and report gates. The shared model gate rejects inconsistent opponents and the NBA matchup index withholds rows for ambiguous player IDs.
+- At 15:30 UTC the public Pages EHR ledgers for both leagues matched the checkout byte for byte. Applying browser eligibility against the published records withheld 10 NBA rows and 3 NFL rows, leaving 2,249 NBA rows across 12 fixtures and 521 NFL rows across 9 fixtures. Seven statistical markets per league are released under the existing gates. All expected-hit probabilities remain withheld.
+- `node scripts/audit-projections.cjs` matched 4,102 NBA and 656 NFL forecasts at issue time. `python3 scripts/audit-history.py` reconciled 36,888 NBA and 15,916 NFL player game records against 465 and 230 team-pair finals. `python3 scripts/test_ehr_v2.py` passed 8 tests. `python3 scripts/quality-data.py --as-of 2026-12-27T15:29:00Z` passed 35 model studies, three line thresholds and three negative controls. These checks cover internal consistency against the published archives. They do not independently verify every box score or establish predictive accuracy at sportsbook thresholds.

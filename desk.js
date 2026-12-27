@@ -265,7 +265,7 @@ function validLeg(p) {
     typeof p.name === "string" &&
     Number.isFinite(p.line) &&
     (Number.isFinite(p.mean) ||
-      (p.mean === null && p.event && p.book && Number.isFinite(p.price))) &&
+      (p.mean === null && p.event && (p.book ? Number.isFinite(p.price) : p.price === null))) &&
     (!p.side || ["Over", "Under"].includes(p.side)) &&
     (p.n === undefined ||
       ([p.n, p.hits, p.pushes].every(Number.isInteger) &&
@@ -285,7 +285,19 @@ let saved = readList(
     s.picks.every(validLeg) &&
     outcomes.includes(s.outcome),
 );
-legs = readList("draft", validLeg);
+// Older drafts may contain repeated rows. Keep the latest choice for a player,
+// market and fixture. Manual entries are only duplicates when the pick matches.
+function uniquePicks(picks) {
+  const latest = new Map();
+  for (const p of picks) {
+    const key = JSON.stringify(p.playerId && p.market
+      ? [p.event, p.playerId, p.market]
+      : [p.name, p.side, p.line, p.mean]);
+    latest.set(key, p);
+  }
+  return [...latest.values()];
+}
+legs = uniquePicks(readList("draft", validLeg));
 $("selectionHead").append($("clearSlip"));
 const slipDrawer = $("miniSlip");
 const previewSlip = action("Preview", openSlipDrawer, "jump");
@@ -549,7 +561,7 @@ function renderSaved() {
       "Load picks",
       () => {
         if (legs.length && !confirm("Replace current picks?")) return;
-        legs = s.picks.slice();
+        legs = uniquePicks(s.picks);
         renderLegs();
         switchTab("parlay");
       },
@@ -639,34 +651,6 @@ $("copyPicks").onclick = async () => {
     $("copyStatus").textContent = "Select and copy picks";
   }
 };
-function handoffHint() {
-  if (legs.every(p=>p.bookId==="draftkings")) {
-    const reasons = legs.map((p,i)=>{
-      const issue = legStatus(p) || (!liveBooks().some(q=>samePick(p,q) && q.canLink &&
-        p.matchup===eventLabel(quoteEvent(q))) ? "No selection link" : "");
-      return issue ? "Pick " + (i+1) + " · " + issue : "";
-    }).filter(Boolean);
-    return "DraftKings link unavailable · " + (reasons.join(" • ") || "Review the selections and slip size.");
-  }
-  const issues = [];
-  legs.forEach((p, i) => {
-    const reason =
-      p.bookId !== "fanduel"
-        ? "Choose FanDuel"
-        : legStatus(p) ||
-          (liveBooks().some(q=>samePick(p,q) && q.canLink && p.matchup===eventLabel(quoteEvent(q))) ? "" :
-          pickDestination(p)?.kind !== "selection"
-            ? "No FanDuel selection link"
-            : "");
-    if (reason)
-      issues.push("Pick " + (i + 1) + " · " + p.name + " — " + reason);
-  });
-  return (
-    "FanDuel full-slip link unavailable · " +
-    (issues.join(" • ") ||
-      "Check for repeated picks or conflicting selection IDs.")
-  );
-}
 function currentHandoff() {
   return legs.length >= 2 && !legs.some((p) => legReport(p)?.status === "Out")
     ? fanDuelParlay(legs, liveBooks())
@@ -704,9 +688,9 @@ function resetHandoff() {
     ? "Experimental FanDuel link · App transfer unverified. Check every pick before placing a bet."
     : !$("transferBook").hidden
       ? "Check every pick at the book. App transfer unverified."
-      : legs.length < 2
-      ? "Use an available single link or share your research."
-      : handoffHint();
+      : legs.length === 1 && pickDestination(legs[0])
+      ? "Use the available FanDuel link or share your research."
+      : researchShare.unavailableHint(legs);
 }
 $("makeParlay").onclick = () => prepareHandoff();
 async function prepareHandoff() {

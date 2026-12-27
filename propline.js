@@ -337,10 +337,16 @@ const propLine = (() => {
               events.push(event);
             }
             if (Date.parse(event.startsAt) > start) event.startsAt = g.startsAt;
-            // Index this player's offers by book, period-aware market and side.
-            // Keep an exact primary selection link ahead of an unlinked duplicate.
+            // Reconcile only offers that describe the same book, market,
+            // format and side. A milestone can share a grading cut with O/U.
             const buckets = new Map();
-            const bucket = (q) => [q.bookId, q.market, q.side].join("/");
+            const bucket = (q) =>
+              JSON.stringify([q.bookId, q.market, q.format, q.side]);
+            const now = Date.now();
+            const linkable = (q) =>
+              q.destination?.kind === "selection" ||
+              (q.source === "PropLine" && q.canLink &&
+                now - Date.parse(q.updatedAt) < 300000);
             const other = [];
             for (const q of event.offers) {
               if (q.player !== player) {
@@ -352,21 +358,20 @@ const propLine = (() => {
               buckets.get(key).push(q);
             }
             for (const q of offers) {
-              const key = bucket(q),
-                rows = buckets.get(key) || [];
+              const key = bucket(q), rows = buckets.get(key) || [];
               const conflict = (x) =>
-                x.line === q.line || (!x.alternate && !q.alternate);
-              if (
-                rows.some(
-                  (x) =>
-                    conflict(x) &&
-                    Date.parse(x.expiresAt) > Date.now() &&
-                    (x.destination?.kind === "selection" ||
-                      Date.parse(x.updatedAt) >= Date.parse(q.updatedAt)),
-                )
-              )
-                continue;
-              buckets.set(key, [...rows.filter((x) => !conflict(x)), q]);
+                x.alternate === q.alternate &&
+                (!q.alternate || x.line === q.line);
+              const preferExisting = (x) => {
+                if (!conflict(x) || Date.parse(x.expiresAt) <= now) return false;
+                // A transferable quote can replace an equivalent comparison
+                // price. Never upgrade a quote by substituting a line or price.
+                if (x.line === q.line && x.price === q.price &&
+                    linkable(x) !== linkable(q)) return linkable(x);
+                return Date.parse(x.updatedAt) >= Date.parse(q.updatedAt);
+              };
+              if (!rows.some(preferExisting))
+                buckets.set(key, [...rows.filter((x) => !conflict(x)), q]);
             }
             event.offers = other.concat(...buckets.values());
           }

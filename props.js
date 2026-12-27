@@ -147,6 +147,7 @@ function nextMatchup(d) {
 }
 function profileTabs(t) {
   const tabs = $("profileTabs");
+  const focused = tabs.contains(document.activeElement) && document.activeElement.textContent;
   tabs.replaceChildren();
   const extra = ["Overview", "Splits", "Advanced"];
   const button = (label) => {
@@ -165,6 +166,10 @@ function profileTabs(t) {
   options.hidden = !extra.includes(t);
   options.append(...extra.map(button));
   tabs.append(button("Props"), button("Game Log"), more, options);
+  if (focused) {
+    const replacement = [...tabs.querySelectorAll("button")].find(b => b.textContent === focused);
+    (replacement?.closest("[hidden]") ? more : replacement)?.focus({ preventScroll: true });
+  }
 }
 function grade(value, line) {
   if (!Number.isFinite(value) || !Number.isFinite(line)) return null;

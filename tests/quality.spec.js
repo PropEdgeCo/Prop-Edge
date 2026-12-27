@@ -35,6 +35,11 @@ test("keyboard search to saved profile, reload, return and games navigation",asy
   test.setTimeout(90000);
   const errors=[];
   page.on("pageerror",e=>errors.push(e.name));
+  let scheduleReads = 0;
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.endsWith("/data/nfl/board.json"))
+      scheduleReads++;
+  });
   await page.goto("/");
   await expect(page.locator("#pulse .pulseCard").first()).toBeVisible();
   await layout(page);
@@ -49,6 +54,20 @@ test("keyboard search to saved profile, reload, return and games navigation",asy
   await expect(page.locator(".marketDetail").first()).toBeVisible();
   await layout(page);
   await accessible(page,"Player research");
+  // A keyboard activation must keep focus within the rebuilt profile tabs.
+  const tabs = page.locator("#profileTabs");
+  const log = tabs.getByRole("button", {name: "Game Log", exact: true});
+  await log.focus();
+  await page.keyboard.press("Enter");
+  await expect(log).toBeFocused();
+  await expect(log).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Player metric")).toBeVisible();
+  // Selecting the active league must also preserve the page and current tab.
+  const readsBefore = scheduleReads;
+  await page.locator("#nflLoad").click();
+  await expect(page.locator("#profile.active")).toBeVisible();
+  await expect(log).toHaveAttribute("aria-pressed", "true");
+  expect(scheduleReads).toBe(readsBefore);
   await page.click("#starPlayer");
   await expect(page.locator("#starPlayer")).toHaveAttribute("aria-pressed","true");
   await page.reload();

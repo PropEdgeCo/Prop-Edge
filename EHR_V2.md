@@ -4,7 +4,7 @@
 
 The gold number is an experimental mean in the player's stat units. The gap subtracts the displayed threshold, including the actual target for a milestone. It stays independent of the selected book, side, price and alternate. A larger projected mean does not imply a majority of simulated outcomes clear a line. Past hit counts exclude pushes, while an American price gives a break-even rate that can include margin.
 
-Four NFL markets passed the predeclared **point projection** criteria. No NBA market cleared them. None of the four has established a statistically reliable advantage over the season mean. Date-resampled 95% intervals for the change in average absolute error all contain zero. There are no public win probabilities or combined slip odds. No independently licensed archive joins pregame prices, lines, participation rules, voids and settlement outcomes. A probability release requires a new version and separately predeclared prospective tests with those inputs.
+The original release qualified four NFL markets. Later studies qualified three more NFL markets and seven NBA markets under the existing point-projection gates. The active catalog is the `released` field in the [NFL ledger](data/ehr-v2/nfl.json) and [NBA ledger](data/ehr-v2/nba.json). See [EHR progress](EHR_PROGRESS.md) for the later model studies. Date-resampled 95% intervals for the change in average absolute error for the four original releases all contain zero. There are no public win probabilities or combined slip odds. A probability release requires a new version and predeclared prospective tests using independently licensed pregame lines, prices, participation rules, voids and settlement outcomes.
 
 ## Inputs and blind spots
 

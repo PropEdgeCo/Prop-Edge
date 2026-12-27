@@ -204,3 +204,21 @@ test("one destination cannot represent two lines in the rendered NFL card", asyn
   );
   expect(result).toEqual({ kind: "selection", url: selection });
 });
+
+test("restores an unpriced research pick and keeps only the latest repeated market", async ({page}) => {
+  await page.addInitScript(() => {
+    const pick = {
+      name: "Josh Allen · Passing yards", mean: null, playerId: "NFL-00-0034857",
+      market: "passing_yards", event: "fixture", side: "Over", book: null, price: null,
+    };
+    localStorage.setItem("prop-edge.draft", JSON.stringify([
+      {...pick, line: 210.5}, {...pick, line: 220.5},
+    ]));
+  });
+  await page.goto("/");
+  await page.locator(".slip").click();
+  await page.locator("#reviewPicks").click();
+  await expect(page.locator("#legs .leg")).toHaveCount(1);
+  await expect(page.locator("#legs")).toContainText("220.5");
+  await expect(page.locator("#legs")).toContainText("No verified sportsbook offer");
+});

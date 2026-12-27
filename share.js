@@ -13,7 +13,7 @@ const researchShare = (() => {
     "book",
     "price",
   ];
-  const shareBooks = new Map([["fanduel","FanDuel"],["draftkings","DraftKings"]]);
+  const shareBooks = new Map([["fanduel","FanDuel"],["draftkings","DraftKings"],["fanatics","Fanatics"]]);
   const hosts = new Map([
     ["fanduel", "sportsbook.fanduel.com"],
     ["draftkings", "sportsbook.draftkings.com"],
@@ -271,25 +271,27 @@ const researchShare = (() => {
       recheck.textContent = "Recheck " + (recheckBook() || book) + " picks";
     }
   };
+  function exactTransferQuote(p, offers) {
+    if (p.selectionKey || legStatus(p)) return;
+    const matches = offers.filter(q => samePick(p, q));
+    const q = matches[0];
+    if (matches.length === 1 && q.source === "PropLine" &&
+        !q.requiresSelection && p.matchup === eventLabel(quoteEvent(q)) &&
+        Date.parse(q.updatedAt) <= Date.now())
+      return q;
+  }
   function requestRows(picks, allowDelayed = false) {
     if (!picks.length || picks.length > 12 || !hosts.has(picks[0].bookId))
       return;
-    const rows = [];
+    const rows = [], seen = new Set(), offers = liveBooks();
     for (const p of picks) {
-      if (p.bookId !== picks[0].bookId || p.selectionKey || legStatus(p))
+      if (p.bookId !== picks[0].bookId) return;
+      const q = exactTransferQuote(p, offers);
+      if (!q?.canLink || (!allowDelayed && Date.now() - Date.parse(q.updatedAt) >= 300000))
         return;
-      const matches = liveBooks().filter((q) => samePick(p, q));
-      const q = matches[0];
-      if (
-        matches.length !== 1 ||
-        !q.canLink ||
-        q.source !== "PropLine" ||
-        q.requiresSelection ||
-        p.matchup !== eventLabel(quoteEvent(q)) ||
-        !(Date.parse(q.updatedAt) <= Date.now()) ||
-        (!allowDelayed && Date.now() - Date.parse(q.updatedAt) >= 300000)
-      )
-        return;
+      const key = JSON.stringify([q.league, q.player, p.matchup, q.providerStart, q.market]);
+      if (seen.has(key)) return;
+      seen.add(key);
       rows.push([
         q.league,
         q.player,
@@ -305,6 +307,24 @@ const researchShare = (() => {
       ]);
     }
     return rows;
+  }
+  function unavailableHint(picks) {
+    if (!picks.length) return "Add a sportsbook pick to check link availability.";
+    const id = picks[0].bookId;
+    if (picks.some(p => !p.bookId)) return "Full-slip links require a current sportsbook offer for every pick.";
+    if (picks.some(p => p.bookId !== id)) return "Full-slip links require every pick to use the same sportsbook.";
+    if (!hosts.has(id)) return picks[0].book + " slip transfer is unsupported. Copy picks as text.";
+    if (picks.length > 12) return "Sportsbook transfer supports up to 12 picks.";
+    const offers = liveBooks();
+    const issues = picks.flatMap((p, i) => {
+      const q = exactTransferQuote(p, offers);
+      const reason = legStatus(p) || (pickDestination(p)?.kind === "selection" ? "" :
+        !q ? "No exact transferable offer" : !q.canLink ? "Missing sportsbook selection identifier" : "");
+      return reason ? ["Pick " + (i + 1) + " · " + p.name + " — " + reason] : [];
+    });
+    const link = picks.length > 1 ? "full-slip link" : "link";
+    return picks[0].book + " " + link + " unavailable · " +
+      (issues.join(" • ") || "Check for repeated picks or conflicting selection IDs.");
   }
   async function transfer(picks, whole = false) {
     const { modal, body } = dialog("Sportsbook transfer");
@@ -364,7 +384,8 @@ const researchShare = (() => {
         dest.origin !== "https://" + hosts.get(rows[0][5]) ||
         dest.username ||
         dest.password ||
-        dest.hash
+        dest.hash ||
+        (dest.pathname === "/" && !dest.search)
       )
         throw Error();
       body.textContent =
@@ -454,5 +475,5 @@ const researchShare = (() => {
   byId("copyResearch").onclick = () => share(false);
   addEventListener("DOMContentLoaded", preview);
   addEventListener("hashchange", preview);
-  return { individual, update, recheckBook };
+  return { individual, update, recheckBook, unavailableHint };
 })();

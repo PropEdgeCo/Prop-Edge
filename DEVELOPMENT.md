@@ -479,3 +479,21 @@ See [player research verification](docs/verification/v53/README.md) and EHR_PROG
 - [x] Updated NBA records through Dec 26 and published the forecast refresh on v65. Opened all 21 matchups in the production builder. Generated one exact two-game browser link per sport per book, with one separate DraftKings conflict. No installed-app acceptance test.
 - [x] Candidate rechecks dated NFL Out reports and NBA participation, renders projection details on demand, prioritizes transferable pairs within equivalent lines, labels missing links and explains withheld markets. Follow successful trusted main history updates with a forecast refresh in direct mode. No Worker or paid changes.
 - [ ] Check [evidence and limitations](docs/verification/v66/README.md), review CI and obtain approval. Verify v66 upgrade, history and follow-on job after release. Monitor incomplete book coverage, transfer conflicts and timeouts. Keep native handoff separate.
+
+## December 27, 2026 — production stability audit
+
+| Finding | Root cause and resolution |
+| --- | --- |
+| DraftKings selection had a price and no transfer action | The browser's feed merge could keep a comparison-only offer ahead of an identical transferable PropLine quote. Compare exact book, player, event, market, format, side, line and price before preferring the transferable record. Keep milestone, standard and alternate variants distinct. |
+| Transfer errors gave unclear guidance | The review used a FanDuel-oriented fallback and did not explain missing identifiers on single picks. Review now identifies missing IDs, changed or stale offers, unsupported books, mixed books and size limits. Duplicate transfer rows and bare sportsbook homepage responses are rejected. |
+| Restored drafts could drop research picks or retain repeated markets | The saved-leg validator required prices for research rows from the historical offer action. Restore valid unpriced rows and keep the latest selection for each repeated event/player/market in the active draft. |
+| Open matchup projections stayed visible after kickoff | Projection eligibility was recomputed only on interaction. Recheck open matchups when kickoff arrives and require exact team, player and fixture matches. |
+| Profile focus and context were lost | Rebuilding tabs removed keyboard focus and reselecting the current league ran the full switch flow. Preserve tab focus and make an active-league click a no-op. Show retry controls for failed directory/schedule loads, suppress obsolete price requests and reuse model results when changing comparison windows. |
+
+The Pages client passes exact public quote fields to the Worker. The Worker resolves private canonical outcome IDs and validates the provider's echoed selections. No IDs were synthesized. PropLine transfer covers DraftKings, FanDuel and Fanatics when the exact current quote carries a usable identifier. FanDuel also has an existing experimental path for validated Odds API selections. Other catalog books are comparison-only. BetMGM jurisdiction handling and theScore's regional link availability remain unsupported.
+
+Live Worker responses included 12 priced NBA matchups and 10 priced NFL matchups out of 26 NFL catalog fixtures. Fresh NFL DraftKings standard, alternate and two-game requests returned the expected DraftKings host with the `outcomes` query. Fresh FanDuel returned the expected add-to-betslip route. Aged requests returned 409 and no link. These checks exercise public production data and link generation. Native app prefill and jurisdiction-specific acceptance require real-device checks. No wagers were placed.
+
+Production asset and returning-client verification requires the approved Pages release. Worker updates, if applicable, are released separately under the existing rollout instructions.
+
+Browser CI follow-up. Slip review's shared message had dropped the distinction between a single-pick link and a full-slip link. Restore the full-slip label when multiple picks are selected and retain the detailed reason for each affected pick.
