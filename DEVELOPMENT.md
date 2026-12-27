@@ -495,3 +495,5 @@ The Pages client passes exact public quote fields to the Worker. The Worker reso
 Live Worker responses included 12 priced NBA matchups and 10 priced NFL matchups out of 26 NFL catalog fixtures. Fresh NFL DraftKings standard, alternate and two-game requests returned the expected DraftKings host with the `outcomes` query. Fresh FanDuel returned the expected add-to-betslip route. Aged requests returned 409 and no link. These checks exercise public production data and link generation. Native app prefill and jurisdiction-specific acceptance require real-device checks. No wagers were placed.
 
 Production asset and returning-client verification requires the approved Pages release. Worker updates, if applicable, are released separately under the existing rollout instructions.
+
+Browser CI follow-up. Slip review's shared message had dropped the distinction between a single-pick link and a full-slip link. Restore the full-slip label when multiple picks are selected and retain the detailed reason for each affected pick.

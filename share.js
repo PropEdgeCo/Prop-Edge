@@ -322,7 +322,8 @@ const researchShare = (() => {
         !q ? "No exact transferable offer" : !q.canLink ? "Missing sportsbook selection identifier" : "");
       return reason ? ["Pick " + (i + 1) + " · " + p.name + " — " + reason] : [];
     });
-    return picks[0].book + " link unavailable · " +
+    const link = picks.length > 1 ? "full-slip link" : "link";
+    return picks[0].book + " " + link + " unavailable · " +
       (issues.join(" • ") || "Check for repeated picks or conflicting selection IDs.");
   }
   async function transfer(picks, whole = false) {
