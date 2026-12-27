@@ -455,7 +455,8 @@ test("PE EHR grades the same mass at alternate lines without leaking a percentag
   expect(result).toEqual([{Over:.9,Under:.1,Push:0},{Over:.4,Under:.1,Push:.5},{Over:.4,Under:.6,Push:0},{Over:0,Under:.6,Push:.4}]);
 });
 
-test("matchup projections follow the exact game and current Out report", async ({page}) => {
+test("matchup projections follow the exact game, current Out report and kickoff", async ({page}) => {
+  await page.clock.install();
   await page.goto("/");
   await page.click(".quick [data-page=games]");
   const panel=page.locator("#seasonBoard article .formSheet").first();
@@ -473,7 +474,9 @@ test("matchup projections follow the exact game and current Out report", async (
     data.markets.receptions={through:"2021-01-01",released:true};
     data.rows=[row,{...row,id:"00-0000101",name:"Fixture Two"},
       {...row,id:"00-0000102",name:"Different game",away:"OTHER",opp:"OTHER"},
-      {...row,id:"00-0000103",name:"Started",start:new Date(now-1000).toISOString()}];
+      {...row,id:"00-0000103",name:"Started",start:new Date(now-1000).toISOString()},
+      {...row,id:"00-0000104",name:"Invalid opponent",opp:home},
+      {...row,id:"00-0000105",name:"Same team fixture",away:home,opp:home}];
     availability=null;
     return {date,away,home,team:home,id:row.id,name:row.name,status:"Out"};
   });
@@ -499,6 +502,8 @@ test("matchup projections follow the exact game and current Out report", async (
   await panel.locator(":scope > summary").click();
   await panel.locator(":scope > summary").click();
   await expect(panel.locator(".matchProjections")).toHaveCount(1);
+  await page.clock.fastForward(3600001);
+  await expect(projections).toHaveCount(0);
 });
 
 test("NBA summaries require the latest played game and ignore DNP listings", async ({page}) => {
@@ -506,13 +511,13 @@ test("NBA summaries require the latest played game and ignore DNP listings", asy
   const matches = await page.evaluate(() => {
     const now = Date.now();
     const row = {id:"fixture",version:lineModel.version,league:"nba",team:"A",away:"A",home:"B",
-      date:"2026-12-27",through:"2026-12-20",market:"points",estimate:19,median:19,
+      opp:"B",date:"2026-12-27",through:"2026-12-20",market:"points",estimate:19,median:19,
       low:10,high:28,variance:20,issued:new Date(now-1000),start:new Date(now+3600000)};
     const data = {markets:{points:{released:true,through:"2025-05-01"}}};
     const p = {id:row.id,records:20,last_recorded_team:"A",last_date:"2026-12-26",playedLastListing:false};
-    return [p,{...p,playedLastListing:true},{...p,lastPlayedDate:"2026-12-25"},
-      {...p,lastPlayedDate:row.through},{...p,last_recorded_team:"B"}]
-      .map(x=>lineModel.eligible(row,"NBA",data,lineModel.historyIndex({players:[x]})));
+    return [[p],[{...p,playedLastListing:true}],[{...p,lastPlayedDate:"2026-12-25"}],
+      [{...p,lastPlayedDate:row.through}],[{...p,last_recorded_team:"B"}],[p,p]]
+      .map(players=>lineModel.eligible(row,"NBA",data,lineModel.historyIndex({players})));
   });
-  expect(matches).toEqual([true,false,false,true,false]);
+  expect(matches).toEqual([true,false,false,true,false,false]);
 });

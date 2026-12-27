@@ -140,6 +140,34 @@ for (const league of ["NBA", "NFL"])
           legs=[pick,closed];
           renderLegs();
         },[league+"/"+player.id,book.toLowerCase()]);
+        if (entry === "draftkings") {
+          const quotes = await page.evaluate(async (path) => {
+            const event = bookEvents().find((e) => e.offers.some((q) => q.canLink));
+            const quote = event.offers.find((q) => !q.alternate);
+            const updatedAt = new Date().toISOString();
+            const overlap = {
+              ...quote, source: "The Odds API", canLink: undefined,
+              providerStart: undefined, updatedAt,
+            };
+            const marketOverlap = { ...overlap, format: "milestone" };
+            const pricedDifferently = { ...overlap, price: -105 };
+            const sync = async (offers) => (await propLine.sync(
+              [{ ...event, offers }], true, [path],
+            ))[0].offers.filter((q) => !q.alternate)
+              .map((q) => [q.source, q.format ?? null, q.line, q.price, !!q.canLink]);
+            return {
+              same: await sync([overlap, marketOverlap]),
+              changed: await sync([pricedDifferently]),
+            };
+          }, league + "/" + player.id);
+          expect(quotes.same).toEqual([
+            ["PropLine", null, 20.5, -110, true],
+            ["The Odds API", "milestone", 20.5, -110, false],
+          ]);
+          expect(quotes.changed).toEqual([
+            ["The Odds API", null, 20.5, -105, false],
+          ]);
+        }
         await page.click("#reviewPicks");
         await expect(page.locator("#parlayHint")).toContainText("Pregame closed");
         await page.click("#refreshFD");

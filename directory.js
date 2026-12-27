@@ -411,8 +411,12 @@ async function openDirectory(league) {
     index.players.sort((a, b) => a.name.localeCompare(b.name));
     drawDirectory();
   } catch {
-    if (token === request)
-      $("nflStatus").textContent = "Directory unavailable. Try again.";
+    if (token === request) {
+      $("nflStatus").replaceChildren(
+        "Directory unavailable. ",
+        action("Try again", () => openDirectory(league), "jump"),
+      );
+    }
   }
 }
 
@@ -846,6 +850,7 @@ function drawDirectory(more = false) {
           if (error.name !== "HistoryMismatch") throw error;
           return latestHistory(league, p.id, p.last_recorded_team, index.season);
         });
+        if (token !== request) return;
         d.selectedGame = origin?.game;
         d.selectedEvent = origin?.quote?.event;
         {
@@ -1186,9 +1191,11 @@ async function renderBoard() {
       slates.set(league, []);
       drawSchedule();
     }
-    if (league === sport)
-      board.textContent = $("gamePreview").textContent =
-        "Schedule unavailable.";
+    if (league === sport) {
+      for (const target of [board, $("gamePreview")]) {
+        target.replaceChildren("Schedule unavailable. ", action("Try again", renderBoard, "jump"));
+      }
+    }
   }
 }
 document
@@ -1524,6 +1531,19 @@ async function profileHistory(p, league, index) {
                 const right = await profileHistory(p, league, index);
                 if (token !== revision || !modal.open) return;
                 if (!right.games.length) throw Error();
+                const metrics = league === "NBA"
+                  ? "points rebounds assists threes steals blocks turnovers field_goal_attempts points_rebounds points_assists rebounds_assists points_rebounds_assists"
+                  : "passing_yards attempts completions passing_tds passing_interceptions carries rushing_yards rushing_tds targets receptions receiving_yards receiving_tds def_tackles_solo def_sacks";
+                const inputs = [left, right].map(d => ({
+                  history: lineModel.history(d.games.filter(g => g.season_type === "REG")),
+                  context: lineModel.context(d, league),
+                }));
+                const comparisons = metrics.split(" ").map(k => [
+                  k,
+                  inputs.map(({ history, context }) =>
+                    lineModel.project(history, k, index.season + "-08-01", null, context),
+                  ),
+                ]);
                 const draw = () => {
                   const venue = $("pairVenue").value;
                   const samples = [left, right].map((d) =>
@@ -1554,12 +1574,7 @@ async function profileHistory(p, league, index) {
                     "Latest game",
                     samples.map((g) => g[0]?.date || "—"),
                   );
-                  const metrics =
-                    league === "NBA"
-                      ? "points rebounds assists threes steals blocks turnovers field_goal_attempts points_rebounds points_assists rebounds_assists points_rebounds_assists"
-                      : "passing_yards attempts completions passing_tds passing_interceptions carries rushing_yards rushing_tds targets receptions receiving_yards receiving_tds def_tackles_solo def_sacks";
-                  for (const k of metrics.split(" ")) {
-                    const projections=[left,right].map(d=>lineModel.project(lineModel.history(d.games.filter(g=>g.season_type==="REG")),k,index.season+"-08-01",null,lineModel.context(d,league)));
+                  for (const [k, projections] of comparisons) {
                     if (
                       samples.some((g) =>
                         g.some((x) => Number.isFinite(x.stats[k])),

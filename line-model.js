@@ -2,6 +2,7 @@
 const lineModel = (() => {
   const version = "pe2.0",
     snapshots = new Map();
+  const matchupTimers = new WeakMap();
   async function load(league) {
     if (!["NBA", "NFL"].includes(league)) return;
     const old = snapshots.get(league);
@@ -28,7 +29,11 @@ const lineModel = (() => {
   // The schedule has no per-player logs. A roster listing can include a DNP.
   // Older indexes only confirm the last played date for players who appeared.
   function historyIndex(index) {
-    return new Map(index.players.map(p => [p.id, p]));
+    const players = new Map();
+    for (const p of index.players) {
+      players.set(p.id, players.has(p.id) ? null : p);
+    }
+    return players;
   }
   function currentRecord(r, index) {
     if (!index) return true;
@@ -52,7 +57,9 @@ const lineModel = (() => {
       !("actual" in r) &&
       r.through < r.date &&
       r.date > data.markets[r.market].through &&
+      r.home !== r.away &&
       [r.home, r.away].includes(r.team) &&
+      r.opp === (r.team === r.away ? r.home : r.away) &&
       [r.estimate, r.low, r.high, r.median, r.variance].every(
         Number.isFinite,
       ) &&
@@ -189,9 +196,9 @@ const lineModel = (() => {
     const existing = panel.querySelector(":scope > .matchProjections");
     const rows = (data?.rows || []).filter(r =>
       r.date === date && teams.includes(r.away) && teams.includes(r.home) &&
-      (r.team === r.away ? r.opp === r.home : r.opp === r.away) &&
       eligible(r, league, data, index)
     );
+    if (existing) clearTimeout(matchupTimers.get(existing));
     if (!rows.length) {
       existing?.remove();
       return;
@@ -200,10 +207,15 @@ const lineModel = (() => {
     list.classList.add("matchProjections");
     const summary = list.firstElementChild;
     const paint = () => {
-      const current = rows.filter(r => eligible(r, league, data));
+      clearTimeout(matchupTimers.get(list));
+      if (!panel.open || !panel.isConnected) return;
+      const current = rows.filter(r => eligible(r, league, data, index));
       summary.textContent = "PE Projections (" + current.length + ")";
       list.replaceChildren(summary);
       if (!current.length) return list.remove();
+      // Eligibility changes at kickoff even while the user leaves the sheet open.
+      const deadline = Math.min(...current.map(r => Date.parse(r.start)));
+      matchupTimers.set(list, setTimeout(paint, Math.max(1, deadline - Date.now())));
       if (!list.open) return;
       const fragment = document.createDocumentFragment();
       for (const r of current)

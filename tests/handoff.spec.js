@@ -408,3 +408,41 @@ for (const [id,book] of [["draftkings","DraftKings"],["fanduel","FanDuel"]])
     await expect(page.locator("#parlayHint")).toContainText(book);
     expect(requests).toHaveLength(1);
   });
+
+test("DraftKings identifies missing identifiers and rejects a homepage response", async ({page}) => {
+  await page.goto("/");
+  await page.locator(".slip").click();
+  await page.evaluate(async () => {
+    await loadBooks();
+    const startsAt = new Date(Date.now() + 3600000).toISOString();
+    bookEvent = {
+      id: "fixture", league: "NFL", away: "CHI", home: "BUF",
+      date: startsAt.slice(0, 10), startsAt,
+      offers: [{
+        event: "fixture", league: "NFL", player: "00-0034857", playerName: "Josh Allen",
+        market: "passing_yards", bookId: "draftkings", book: "DraftKings",
+        source: "PropLine", providerStart: startsAt, side: "Over", line: 212.5,
+        price: -110, alternate: true, canLink: false,
+        updatedAt: new Date().toISOString(), expiresAt: startsAt,
+      }],
+    };
+    legs = bookEvent.offers.map(bookedLeg);
+    renderLegs();
+  });
+  await page.locator("#reviewPicks").click();
+  await expect(page.locator("#parlayHint")).toContainText("Missing sportsbook selection identifier");
+  await expect(page.locator("#transferBook")).toBeHidden();
+
+  await page.route("**/v1/slip", route => route.fulfill({
+    headers: {"Access-Control-Allow-Origin": "*"},
+    json: {link: "https://sportsbook.draftkings.com/"},
+  }));
+  await page.evaluate(() => {
+    bookEvent.offers[0].canLink = true;
+    renderLegs();
+  });
+  await page.locator("#transferBook").click();
+  const modal = page.getByRole("dialog", {name: "Sportsbook transfer"});
+  await expect(modal).toContainText("Transfer unavailable");
+  await expect(modal.getByRole("link")).toHaveCount(0);
+});
