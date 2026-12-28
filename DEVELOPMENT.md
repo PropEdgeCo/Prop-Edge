@@ -497,3 +497,7 @@ Live Worker responses included 12 priced NBA matchups and 10 priced NFL matchups
 Production asset and returning-client verification requires the approved Pages release. Worker updates, if applicable, are released separately under the existing rollout instructions.
 
 Browser CI follow-up. Slip review's shared message had dropped the distinction between a single-pick link and a full-slip link. Restore the full-slip label when multiple picks are selected and retain the detailed reason for each affected pick.
+
+## NBA comparison replay on December 28, 2026
+
+At e5c9cea3099e4d343fa13586d5e017c748c21541 (11:34:43 UTC), offline replay rose from 0 sides to 182 across 34 player/market/game records, including six Payton Pritchard sides. Require a unique same-revision fixture, the scheduled frozen start and a consistent event ID before allowing up to 15 minutes of NBA clock drift. Stop at the earlier time. Nine tests passed with `python3 -B scripts/test_ehr_v2.py`. Draft only. No archive backfill, forecast edits or probability release.

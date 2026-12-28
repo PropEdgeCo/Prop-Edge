@@ -60,6 +60,65 @@ class TestEngine(unittest.TestCase):
             grade(rows, {pub.identity(r): 31})["attempts"]["brierSum"], 0.0625
         )
 
+    def test_nba_fixture_reconciliation(self):
+        from ehr_lines import Lines
+
+        day = "2026-12-28"
+        tip = datetime(2026, 12, 29, 1, tzinfo=timezone.utc)
+        row = dict(
+            version=VERSION, league="nba", date=day, away="A", home="B",
+            id="player", name="Player", team="B", opp="A", market="points",
+            issued=(tip - timedelta(hours=2)).isoformat(),
+            start="2026-12-28T20:00:00-05:00",
+        )
+        game = [day, "A", "B", None, None, "20:00"]
+
+        def parse(offset=10, minute=-20, board=(game,), extra="", rows=None,
+                  age=1, ttl=15, **changes):
+            now = tip + timedelta(minutes=minute)
+            updated = now - timedelta(minutes=age)
+            expires = updated + timedelta(minutes=ttl)
+            start = tip + timedelta(minutes=offset)
+            markup = (
+                f'<section data-id="g" data-date="{day}" data-league="NBA" '
+                f'data-away="A" data-home="B" data-start="{start.isoformat()}">'
+                '<option data-player="player" data-team="B" data-name="Player" '
+                'data-market="points" data-side="Over" data-line="20.5" '
+                f'data-price="-110" data-provider="book" data-updated="{updated.isoformat()}" '
+                f'data-expires="{expires.isoformat()}"></option></section>'
+            )
+            parser = Lines("nba", now, rows or [dict(row, **changes)], board)
+            parser.feed(markup)
+            if extra:
+                parser.feed(extra)
+            parser.close()
+            return parser.records
+
+        for offset in (-15, -10, 0, 10, 15):
+            with self.subTest(offset=offset):
+                cutoff = min(offset, 0)
+                self.assertEqual(list(parse(offset, cutoff - 1).values()), [row])
+                self.assertFalse(parse(offset, cutoff))
+                self.assertFalse(parse(offset, cutoff + 1))
+        for offset in (-16, 16):
+            self.assertFalse(parse(offset))
+        for board in ([], [game, game], [[day, "B", "A", None, None, "20:00"]],
+                      [[*game[:5], "20:05"]], [[day, "A", "B", 99, 98, "20:00"]]):
+            self.assertFalse(parse(board=board))
+        for change in (dict(actual=0), dict(version="old"), dict(issued=tip.isoformat()),
+                       dict(opp="C"), dict(name="Other"), dict(team="A"),
+                       dict(age=15), dict(age=-1), dict(ttl=16), dict(rows=[row, row])):
+            self.assertFalse(parse(**change), change)
+
+        # Even conflicts after a valid option invalidate the mapping.
+        section = ('<section data-id="g" data-date="2026-12-28" data-league="NBA" '
+                   'data-away="A" data-home="B" data-start="2026-12-29T01:10:00Z"></section>')
+        self.assertEqual(len(parse(extra=section)), 1)
+        for conflict in (section.replace('id="g"', 'id="other"'),
+                         section.replace('home="B"', 'home="C"'),
+                         section.replace("01:10", "01:11")):
+            self.assertFalse(parse(extra=conflict))
+
     def test_season_archive(self):
         from ehr_features import season_cases
 
