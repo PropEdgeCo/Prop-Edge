@@ -2,29 +2,70 @@
 Store revision pointers and aggregated grades, never another copy of the feed.
 """
 
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from math import isfinite
 import json, subprocess
-from ehr_publish import ROOT, VERSION, identity
+from ehr_publish import ET, ROOT, VERSION, identity
 
 
 class Lines(HTMLParser):
-    def __init__(self, league, now, rows):
+    def __init__(self, league, now, rows, board=()):
         super().__init__()
         self.now, self.league = now, league
         self.active = None
-        self.by_key = {
-            identity(r): r
-            for r in rows
-            if r.get("version") == VERSION
-            and r["league"] == league
-            and datetime.fromisoformat(r["issued"])
-            <= now
-            < datetime.fromisoformat(r["start"])
-            and "actual" not in r
+        self.by_key = {}
+        self.schedule = defaultdict(list)
+        self.events = defaultdict(set)
+        self.fixtures = defaultdict(set)
+        self._records = {}
+        for day, away, home, *details in board:
+            self.schedule[day, away, home].append(details)
+        for r in rows:
+            if (
+                r.get("version") == VERSION
+                and r["league"] == league
+                and datetime.fromisoformat(r["issued"])
+                <= now
+                < datetime.fromisoformat(r["start"])
+                and "actual" not in r
+            ):
+                key = identity(r)
+                self.by_key[key] = None if league == "nba" and key in self.by_key else r
+
+    @property
+    def records(self):
+        # A later section may contradict an earlier ID, fixture or tip time.
+        if self.league != "nba":
+            return self._records
+        return {
+            k: row
+            for k, row in self._records.items()
+            if len(self.events[row["date"], row["away"], row["home"]]) == 1
+            and len(self.fixtures[k[1]]) == 1
         }
-        self.records = {}
+
+    def matches_start(self, row, fixture, start):
+        frozen = datetime.fromisoformat(row["start"])
+        if self.league != "nba":
+            return frozen == start
+        # Use the schedule from the same revision as the cards and forecast.
+        games = self.schedule.get(fixture, ())
+        day, away, home = fixture
+        if len(games) != 1 or away == home or start.tzinfo is None:
+            return False
+        away_score, home_score, tip = games[0]
+        if away_score is not None or home_score is not None or not tip:
+            return False
+        scheduled = datetime.fromisoformat(day + "T" + tip).replace(tzinfo=ET)
+        return (
+            frozen == scheduled
+            and start.astimezone(ET).date().isoformat() == day
+            and (row["team"], row.get("opp")) in ((away, home), (home, away))
+            and abs(start - frozen) <= timedelta(minutes=15)
+            and self.now < min(start, frozen)
+        )
 
     def handle_endtag(self, tag):
         if tag == "section":
@@ -43,6 +84,11 @@ class Lines(HTMLParser):
                         datetime.fromisoformat(d["start"]),
                         d["id"],
                     )
+                    if self.league == "nba":
+                        fixture = self.active[:3]
+                        start, event = self.active[3:]
+                        self.events[fixture].add((event, start))
+                        self.fixtures[event].add(fixture)
             if tag != "option" or not self.active:
                 return
             day, a, h, start, event = self.active
@@ -52,7 +98,7 @@ class Lines(HTMLParser):
                 not r
                 or r["team"] != d["team"]
                 or r["name"] != d["name"]
-                or datetime.fromisoformat(r["start"]) != start
+                or not self.matches_start(r, (day, a, h), start)
             ):
                 return
             updated, expiry = [
@@ -69,7 +115,7 @@ class Lines(HTMLParser):
                 or abs(int(d["price"])) < 100
             ):
                 return
-            self.records[(key, event, d["provider"], cut, d["side"], d.get("alt"))] = r
+            self._records[(key, event, d["provider"], cut, d["side"], d.get("alt"))] = r
         except (KeyError, ValueError, TypeError):
             return
 
@@ -131,6 +177,25 @@ def totals(days):
     return summary
 
 
+def replay(league, rev, now):
+    """Read only committed inputs. Never use a later schedule to resolve a tip."""
+    path = f"data/{league}-lines.html"
+    ledger = f"data/ehr-v2/{league}.json"
+    schedule = "data/nba/board.json"
+    paths = [ledger, path, schedule] if league == "nba" else [ledger, path]
+    if len(git("ls-tree", "--name-only", rev, "--", *paths).splitlines()) != len(paths):
+        return
+    snapshot = json.loads(git("show", rev + ":" + ledger))
+    if snapshot.get("lineProtocol") != 1:
+        return
+    board = json.loads(git("show", rev + ":" + schedule)) if league == "nba" else ()
+    lines = Lines(league, now, snapshot["rows"], board)
+    if lines.by_key:
+        lines.feed(git("show", rev + ":" + path))
+        lines.close()
+    return lines
+
+
 def run(league):
     path = f"data/{league}-lines.html"
     ledger = f"data/ehr-v2/{league}.json"
@@ -180,20 +245,9 @@ def run(league):
     observations = {}
     refs = {}
     for stamp, rev in ordered:
-        if (
-            len(git("ls-tree", "--name-only", rev, "--", ledger, path).splitlines())
-            != 2
-        ):
+        lines = replay(league, rev, datetime.fromtimestamp(int(stamp), timezone.utc))
+        if not lines:
             continue
-        snapshot = json.loads(git("show", rev + ":" + ledger))
-        if snapshot.get("lineProtocol") != 1:
-            continue
-        lines = Lines(
-            league, datetime.fromtimestamp(int(stamp), timezone.utc), snapshot["rows"]
-        )
-        if not lines.by_key:
-            continue
-        lines.feed(git("show", rev + ":" + path))
         for key, r in lines.records.items():
             day = r["date"]
             if days.get(day, {}).get("closed"):
