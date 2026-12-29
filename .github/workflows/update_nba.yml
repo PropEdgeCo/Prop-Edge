@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: [scripts/nba.py, .github/workflows/update_nba.yml]
   schedule:
-    - cron: '17 15 * * *'
+    - cron: '17 10,15 * * *'
 permissions:
   contents: write
 concurrency: nba-data-publication

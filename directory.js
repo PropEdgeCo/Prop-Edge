@@ -1638,7 +1638,8 @@ function showHistoryDate(d) {
   }
   const day = d.games.find(g => g.season_type === "REG")?.date;
   stamp.textContent = (d.historyError ? "Stats update unavailable · " : "") +
-    (day ? "Last regular-season game · " + day : "No regular-season games recorded");
+    (day ? "Last game · " + day : "No regular-season games recorded");
+  stamp.title = d.context?.asof ? "Box scores through " + d.context.asof : "";
 }
 
 const pendingHistory = new WeakMap();

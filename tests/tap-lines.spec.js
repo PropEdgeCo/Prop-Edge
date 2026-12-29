@@ -155,13 +155,13 @@ for (const league of ["NBA", "NFL"])
       await lines.getByRole("button", { name: /Remove .*Under 22.5/ }).click();
       await expect(page.locator("#slipSize")).toHaveText("0");
       await page.locator(".slip").click();
-      await expect(page.locator(".lineCoverage")).toContainText("Last verified lines");
+      await expect(page.locator(".lineCoverage")).toContainText("Latest quote");
       await page.locator(".slateGame").filter({ hasText: "Research" }).click();
       await expect(page.locator(".lineCoverage")).toContainText(
         "No current lines",
       );
-      await page.locator(".lineCoverage button").click();
-      await expect(page.locator(".lineCoverage")).toContainText("Last verified lines");
+      await page.getByRole("button", { name: "See games with lines" }).click();
+      await expect(page.locator(".lineCoverage")).toContainText("Latest quote");
       await page.locator(".slateGame").filter({ hasText: "Research" }).click();
       await expect(page.locator("#builderLab .tapOffer")).toHaveCount(0);
       await expect(page.locator(".slateTeams button")).toHaveCount(2);

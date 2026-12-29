@@ -232,6 +232,7 @@ for (const league of ["NBA", "NFL"])
           playerId:league+"-"+player.id, market, line:20.5, side:"Over", price:-110, book:"DraftKings"
         }]);
         await expect(pick).toHaveAttribute("aria-pressed","true");
+        await expect(page.getByRole("button", {name:"Refresh published lines"})).toBeVisible();
         failed=true;
         await page.evaluate(()=>loadBooks(true));
         await expect(page.locator(".boardPick")).toHaveCount(0);

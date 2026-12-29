@@ -383,6 +383,19 @@ for (const [id,book] of [["draftkings","DraftKings"],["fanduel","FanDuel"]])
     },{id,book});
     const button=page.locator("#transferBook");
     await expect(button).toContainText("Get "+book+" link");
+    await page.evaluate(() => {
+      const expired = new Date(Date.now()-1).toISOString();
+      legs[0].expiresAt = bookEvent.offers[0].expiresAt = expired;
+      renderLegs();
+    });
+    await expect(button).toBeHidden();
+    await page.evaluate(() => {
+      const q = bookEvent.offers[0];
+      q.updatedAt = new Date().toISOString();
+      q.expiresAt = new Date(Date.now()+600000).toISOString();
+      renderLegs();
+    });
+    await expect(button).toContainText("Get "+book+" link");
     await button.click();
     const modal=page.locator(".sharedDialog");
     await expect(modal.locator("a")).toHaveAttribute("href",url);

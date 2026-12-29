@@ -80,6 +80,7 @@ export const markets = {
     defensive_interceptions: "def_interceptions",
   },
 };
+const featuredBooks = "fanduel,draftkings,betmgm,fanatics,thescorebet";
 export function oddsURL(league, priority = false) {
   if (!Object.hasOwn(sports, league)) throw Error("league");
   const url = new URL(
@@ -91,8 +92,10 @@ export function oddsURL(league, priority = false) {
       .map((k) => "player_" + k)
       .join(","),
   );
-  if (priority) url.searchParams.set("bookmakers",
-    league === "NFL" ? "fanduel,draftkings" : "fanduel,draftkings,thescorebet");
+  const recoveryBooks = league === "NFL"
+    ? "fanduel,draftkings"
+    : "fanduel,draftkings,thescorebet";
+  url.searchParams.set("bookmakers", priority ? recoveryBooks : featuredBooks);
   url.searchParams.set("period", "all");
   url.searchParams.set("includeBookIds", "true");
   url.searchParams.set("max_age", "600");

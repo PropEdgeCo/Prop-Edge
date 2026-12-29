@@ -3919,3 +3919,7 @@ html:has(#miniSlip[open]) {overflow:hidden}
 .matchState .matchSpread {flex-basis:100%}
 #gamePreview .previewGame .matchSpread {grid-row:3}
 #slipTools #refreshFD, #slipTools #transferBook {order:-1;flex-basis:100%}
+
+#slipTools .slipShare {flex-basis:100%;margin:0;padding:0}
+.slipShare summary {cursor:pointer;min-height:44px;display:list-item;align-content:center;color:#ffd080}
+.slipShare button {margin-inline-end:4px}

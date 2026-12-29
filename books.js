@@ -78,9 +78,9 @@ function movementLabel(q) {
     })
   );
 }
-async function loadBooks(force = false, browsing = false, shared = []) {
+async function loadBooks(force = false, browsing = false, shared = [], background = false) {
   if (force || !pendingBooks || Date.now() >= nextFetch) {
-    if (force && !browsing) recentIndexes.clear();
+    if (force && !browsing && !background) recentIndexes.clear();
     nextFetch = Date.now() + 60000;
     const baseline = readRevision().catch(() => null);
     let failed = false;
@@ -887,6 +887,12 @@ function legStatus(p) {
   if (expired) {
     if (["fanduel","draftkings"].includes(p.bookId) && atLine.length === 1) {
       const [q] = atLine;
+      if (q.source === "PropLine" && q.canLink && p.providerStart &&
+          !q.requiresSelection && samePick(p, q) &&
+          p.matchup === eventLabel(quoteEvent(q)) &&
+          Date.parse(q.updatedAt) <= Date.now() &&
+          Date.now() - Date.parse(q.updatedAt) < 300000)
+        return "";
       if (q.price !== p.price && samePick({...p,price:q.price},q) &&
           p.matchup === eventLabel(quoteEvent(q)) && Date.parse(q.updatedAt) <= Date.now() &&
           Date.now()-Date.parse(q.updatedAt) < 300000)
@@ -1238,20 +1244,19 @@ function drawSchedule() {
     status.append(
       node(
         "small",
-        "Last verified lines " +
+        "Latest quote " +
           new Date(newest).toLocaleTimeString("en-US", {
             hour: "numeric",
             minute: "2-digit",
             timeZoneName: "short",
-          }) +
-          " · Check current prices before use",
+          }),
       ),
     );
   } else {
     status.append(
       node(
         "small",
-        (chosenGame ? propLine.players(chosenGame).length : slate.some(priced)) ? "PropLine · Check current prices before use" : chosenGame?.score
+        (chosenGame ? propLine.players(chosenGame).length : slate.some(priced)) ? "Checking player prices…" : chosenGame?.score
           ? "Final · Player history available"
           : "No current lines · Player history available",
       ),
@@ -1300,6 +1305,7 @@ function drawSchedule() {
     const bar = node("div", null, "boardGame");
     bar.append(back, title, node("span", gameTime(chosenGame), "gameTime"));
     if (!chosenGame.score) bar.append(spreadLabel(chosenGame));
+    status.prepend(reload);
     root.replaceChildren(bar, status, links, roster);
   }
 }
@@ -1448,7 +1454,7 @@ async function readRevision() {
 }
 async function checkLineRevision() {
   if (
-    document.hidden ||
+    document.hidden || !navigator.onLine ||
     checkingRevision ||
     !document.querySelector(
       "#parlay.active,#profile.active,#research.active #lineLab[open]:not([hidden])",
@@ -1462,7 +1468,7 @@ async function checkLineRevision() {
     if (!revision && !propLine.enabled) return;
     if (pendingBooks) await pendingBooks;
     if ((!revision || lineRevision === revision) && !(propLine.enabled && Date.now() >= nextFetch)) return;
-    const events = bookEvents(await loadBooks(true));
+    const events = bookEvents(await loadBooks(true, false, [], true));
     if (!document.querySelector("#profile.active .marketTitle")) return;
     const d = selectedProfile.nflData;
     const event = events.find(
@@ -1474,7 +1480,7 @@ async function checkLineRevision() {
     );
     if (JSON.stringify(event) !== JSON.stringify(d.propEvent)) {
       d.propEvent = event;
-      renderProfile("Props");
+      redrawHistory();
     }
   } catch {
     /* Existing expiry timers remain authoritative offline. */
@@ -1484,6 +1490,7 @@ async function checkLineRevision() {
 }
 setInterval(checkLineRevision, 20000);
 document.addEventListener("visibilitychange", checkLineRevision);
+window.addEventListener("online", checkLineRevision);
 
 // One display-only pregame reference per matchup. No player or price requests.
 let spreadTimer, spreadWake = Infinity;
