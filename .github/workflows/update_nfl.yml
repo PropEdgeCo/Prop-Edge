@@ -1,6 +1,12 @@
 name: NFL data validation
 on:
   workflow_dispatch:
+    inputs:
+      archive_season:
+        description: Refresh the optional historical season
+        type: choice
+        default: skip
+        options: [skip, '2024']
   push:
     branches: [main]
     paths:
@@ -28,6 +34,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/validate-nfl.sh
+      - name: Replay the completed 2024 regular season
+        if: github.event_name == 'workflow_dispatch' && inputs.archive_season == '2024'
+        run: python3 scripts/archive_nfl.py 2024
       - uses: actions/upload-artifact@v4
         with:
           name: validated-nfl-weekly
@@ -37,7 +46,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f data/nfl/profiles/ data/nfl/context.json data/nfl/roster.json data/nfl/board.json data/nfl/touchdowns.json
+          git add -f data/nfl/profiles/ data/nfl/context.json data/nfl/roster.json data/nfl/board.json data/nfl/touchdowns.json data/nfl/history/
           if git diff --cached --quiet; then exit 0; fi
           git commit -m "Refresh historical NFL profiles"
           echo "PUBLISH_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
