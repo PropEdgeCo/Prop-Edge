@@ -160,7 +160,7 @@ for (const league of ["NBA", "NFL"])
       await expect(page.locator(".lineCoverage")).toContainText(
         "No current lines",
       );
-      await page.locator(".lineCoverage button").click();
+      await page.getByRole("button", { name: "See games with lines" }).click();
       await expect(page.locator(".lineCoverage")).toContainText("Latest quote");
       await page.locator(".slateGame").filter({ hasText: "Research" }).click();
       await expect(page.locator("#builderLab .tapOffer")).toHaveCount(0);
