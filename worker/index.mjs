@@ -52,7 +52,7 @@ export class Board extends DurableObject {
       const index = writeDetails(details, (i, game) => this.write(league + i, game));
       for (let i = index.length; i < (old?.index.length || 0); i++)
         this.sql.exec("DELETE FROM cache WHERE k=?", league + i);
-      this.write(league, { at, index, summaries });
+      this.write(league, { at, verifiedAt: Date.now(), index, summaries });
     });
   }
   transfer(rows) { return transfer(this,rows,this.env["Propline-api"]); }
@@ -60,12 +60,13 @@ export class Board extends DurableObject {
     const info = this.read(league);
     const last = this.lastRefresh(league);
     if (!info) return { ...select(null), last };
+    const timing = Number.isSafeInteger(info.verifiedAt) ? { verifiedAt: info.verifiedAt } : {};
     if (!id && info.summaries)
-      return { ...select({ at: info.at, games: info.summaries }, null), last };
+      return { ...select({ at: info.at, games: info.summaries }, null), ...timing, last };
     const games = info.index.flatMap((ids, i) =>
       !id || ids.includes(id) ? [this.read(league + i)] : [],
     );
-    return { ...select({ at: info.at, games }, id, Date.now(), internal), last };
+    return { ...select({ at: info.at, games }, id, Date.now(), internal), ...timing, last };
   }
   async tick() {
     await refresh(this, this.env["Propline-api"]);

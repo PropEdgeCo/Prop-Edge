@@ -515,3 +515,10 @@ At e5c9cea3099e4d343fa13586d5e017c748c21541 (11:34:43 UTC), offline replay rose 
 - Open the selected market when researching from the builder, including its historical chart when the original quote is withdrawn. Put the current reference quote's exact add, replace or remove action beside Back to parlay. The existing quote and slip validators remain the source of truth.
 - Returning restores the player by stable player and market identifiers. Keep the matchup, filters and picks. Services, freshness thresholds and sportsbook handoff protocol are unchanged. Bump the offline shell to v69.
 - Coverage includes adding the exact quote from the chart, returning to the same row, reviewing the slip, alternate-line preservation and quote withdrawal during profile load. Use the browser fixture for reproducible screenshots. Physical device and production rollout follow review.
+
+## NBA price pipeline pilot
+
+- Use `?nbaPipeline=1` and select an NBA matchup. The existing catalog and player endpoints share the stored snapshot timestamp. Read the catalog first, reuse only player responses from that snapshot, and withhold mismatched PropLine prices while keeping saved picks and existing Odds API fallback. The pilot applies to the selected NBA matchup. Default URLs retain the existing pipeline.
+- The latest-price label carries source, snapshot and receipt times. New Worker writes add the verified timestamp on successful publication. The label still works with older snapshots. Clock readings use the service and browser clocks. Timings do not grant extra price validity or alter the exact transfer contract.
+- Replay one matchup in `tests/propline.spec.js`. Check research, add, mismatched generation, recovery and the exact DraftKings request through intercepted routes. No additional upstream polling, paid dependency, credentials, bulk price access or provider retention. Stats and projection jobs continue independently for this first slice.
+- Verify a published v70 build and the Worker timing field after approved releases. Use the pilot on one actual matchup before expanding coverage. Disable it by removing the URL parameter.

@@ -851,6 +851,7 @@ const marketBoard = (() => {
     const progress=ids.length ? propLine.previewStatus(game) : "";
     const limited=progress==="limited" || state==="rate limited";
     const notice=limited ? "Price requests paused · automatic retry shortly." :
+      propLine.syncing(game) ? "Prices syncing · check again shortly." :
       progress==="partial" ? "Some player prices could not load." :
       state==="stale" ? "Prices expired · refresh to check again." :
       state==="unavailable" ? "PropLine unavailable for this league." : "";

@@ -1244,22 +1244,30 @@ function drawSchedule() {
       (latest, q) => Math.max(latest, Date.parse(q.updatedAt)),
       0,
     );
-    status.append(
-      node(
-        "small",
-        "Latest quote " +
-          new Date(newest).toLocaleTimeString("en-US", {
-            hour: "numeric",
-            minute: "2-digit",
-            timeZoneName: "short",
-          }),
-      ),
-    );
+    const label = node("small", "Latest quote " +
+      new Date(newest).toLocaleTimeString("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+        timeZoneName: "short",
+      }));
+    const timed = shown.find(q => Date.parse(q.updatedAt) === newest && q.timing);
+    if (timed) {
+      const { snapshotAt, verifiedAt, receivedAt } = timed.timing;
+      const utc = t => new Date(t).toISOString();
+      label.title = [
+        "Source " + utc(newest),
+        "Snapshot " + utc(snapshotAt),
+        verifiedAt !== undefined ? "Verified " + utc(verifiedAt) : "",
+        "Received " + utc(receivedAt),
+      ].filter(Boolean).join(" · ");
+    }
+    status.append(label);
   } else {
     status.append(
       node(
         "small",
-        (chosenGame ? propLine.players(chosenGame).length : slate.some(priced)) ? "Checking player prices…" : chosenGame?.score
+        chosenGame && propLine.syncing(chosenGame) ? "Prices syncing" :
+          (chosenGame ? propLine.players(chosenGame).length : slate.some(priced)) ? "Checking player prices…" : chosenGame?.score
           ? "Final · Player history available"
           : "No current lines · Player history available",
       ),
