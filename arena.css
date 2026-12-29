@@ -3923,3 +3923,8 @@ html:has(#miniSlip[open]) {overflow:hidden}
 #slipTools .slipShare {flex-basis:100%;margin:0;padding:0}
 .slipShare summary {cursor:pointer;min-height:44px;display:list-item;align-content:center;color:#ffd080}
 .slipShare button {margin-inline-end:4px}
+
+.chartActions {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-bottom:8px}
+.chartActions .returnToBuilder {margin:0;min-height:44px}
+.chartActions .chartPick {min-height:44px;text-align:left;white-space:normal}
+.chartActions small {flex-basis:100%}

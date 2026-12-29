@@ -648,6 +648,8 @@ const marketBoard = (() => {
         selected.line===visible.line && selected.alternate===visible.alternate && selected.format===visible.format;
       openOfferChart(sameLine ? selected : visible || selected || q,name,false);
     },"boardName");
+    name.dataset.player = q.player;
+    name.dataset.market = q.market;
     const pos = builderRoster.role(q);
     const bio = node("span");
     bio.append(node("strong",q.playerName)," ",node("small",[teamInfo(q.team).code || q.team,
