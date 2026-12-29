@@ -105,3 +105,9 @@ NFL regular-season game designations adapted from [nflverse injuries](https://gi
 
 ## PropLine
 See [Worker operations](worker/README.md) for the permitted use, quota, endpoint contract, filters and exclusions. The [authenticated sample](https://github.com/PropEdgeCo/Prop-Edge/actions/runs/50158451496) matched 9 NFL and 4 NBA fixtures. This is a point-in-time coverage check, not a guarantee of future offers, accuracy or sportsbook acceptance.
+
+## Historical provenance
+
+The [2024 NFL archive](data/nfl/history/2024.json) uses the [nflfastR player-summary release](https://github.com/nflverse/nflverse-data/releases/tag/stats_player) and [nflverse play-by-play release](https://github.com/nflverse/nflverse-data/releases/tag/pbp) under the distributor's [CC BY 4.0 declaration](https://github.com/nflverse/nflverse-data/blob/main/LICENSE.md). PropEdge derives a compact regular-season view by filtering, joining and reformatting the sources. The archive carries the exact asset URLs and SHA-256 digests. This addition omits FTN, PFR snap data, postseason data and nfldata schedule files. The declaration does not establish rights for other nflverse datasets.
+
+NBA history continues to use the distributor's CC0 Kaggle archive. New index generations record its dataset revision, the input URLs and four content digests. The job checks the declared revision at both ends of the import and retains score reconciliation before publication. Neither this metadata nor reconciliation establishes independent box-score accuracy.
