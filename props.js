@@ -612,7 +612,8 @@ function renderMarkets(profile, root) {
     opened = profile.market = key;
     row.setAttribute("aria-expanded", "true");
     const detail = node("div", null, "marketDetail");
-    (rows.get(key).buttons || row).after(detail);
+    const anchor = lastPlayer?.page === "parlay" ? row : rows.get(key).buttons || row;
+    anchor.after(detail);
     marketDetail(
       d,
       key,
@@ -790,15 +791,19 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
     const eligible = games.filter((g) => Number.isFinite(g.stats[key]));
     metrics.replaceChildren();
     const projected=lineModel.project(lineModel.history(logs),key,cutoff,ref?.format,lineModel.context(d,selectedProfile.league));
-    if (!picked.length || Number.isFinite(projected.estimate)) metrics.append(lineModel.card(projected,ref));
-    if(Number.isFinite(projected.estimate))metrics.append(lineModel.distribution(projected));
+    const projectionNotes = document.createDocumentFragment();
+    if (!picked.length || Number.isFinite(projected.estimate))
+      projectionNotes.append(lineModel.card(projected, ref));
+    if (Number.isFinite(projected.estimate))
+      projectionNotes.append(lineModel.distribution(projected));
     for (const q of picked) {
       if (quoteEvent(q) && q.player && q.playerName) {
         const link = ehr.selection(bookedLeg(q));
         link.textContent += " · " + q.book + " " + pickLabel(q);
-        metrics.append(link);
+        projectionNotes.append(link);
       }
     }
+    if (!chartPick || !eligible.length) metrics.append(projectionNotes);
     if (!eligible.length) {
       for (const q of picked) metrics.append(node("p", quoteLabel(q)));
       metrics.append(node("p", "No recorded values in this window."));
@@ -830,6 +835,7 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
       games,
       ...others.map((q) => q.line),
     );
+    if (chartPick) metrics.append(projectionNotes);
     for (const q of picked) {
       const c = grades(games, key, q.line);
       const label = node("div", null, "gradeLine");
