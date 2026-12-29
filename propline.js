@@ -6,6 +6,7 @@ const propLine = (() => {
     /^https:\/\/propedge-api-sky-f722\.[a-z0-9-]+\.workers\.dev$/.test(
       propLineHost,
     );
+  const pilotEnabled = new URLSearchParams(location.search).get("nbaPipeline") === "1";
   const featuredBooks = new Set(["fanduel", "draftkings", "betmgm", "fanatics", "thescorebet"]);
   const states = new Map(),
     checkedAt = new Map();
@@ -28,11 +29,12 @@ const propLine = (() => {
       loadBooks(true,true);
     }, Math.max(1,until-Date.now()+100));
   }
-  function get(path, browsing, previewOnly = false) {
+  function get(path, browsing, previewOnly = false, snapshotAt) {
     if (pending.has(path)) return pending.get(path);
     const entry = recent.get(path);
     const now = Date.now();
-    if (browsing && entry && entry.loaded <= now && now < entry.until)
+    if (browsing && entry && entry.loaded <= now && now < entry.until &&
+        (snapshotAt === undefined || snapshotAt === entry.data.at))
       return Promise.resolve(entry.data);
     while (reads.length && reads[0]<=now-60000) reads.shift();
     if (previewOnly && (reads.length>=32 || now<limitedUntil)) {
@@ -60,6 +62,7 @@ const propLine = (() => {
           const age = Date.now() - data.at;
           if (
             !["current", "delayed"].includes(data.status) ||
+            !Number.isSafeInteger(data.at) ||
             !(age >= 0 && age < 600000) ||
             !Array.isArray(data.games)
           )
@@ -74,6 +77,7 @@ const propLine = (() => {
           // Do not extend the source window or keep a withdrawn quote
           // after an explicit refresh. Every read still revalidates offers.
           const loaded = Date.now();
+          data.receivedAt = loaded;
           let until = Math.min(loaded + 45000, data.at + 600000);
           for (const game of data.games) {
             if (!Array.isArray(game.offers)) continue;
@@ -154,6 +158,7 @@ const propLine = (() => {
   async function sync(primary, browsing = false, shared = []) {
     if (!enabled) return primary;
     const serial = ++generation;
+    const pilot = pilotEnabled && chosenGame?.league === "NBA" ? chosenGame : null;
     const wanted = new Set();
     for (const leg of legs) {
       const id = leg.playerId?.replace?.(/^([A-Z]{3})-/, "$1/");
@@ -178,9 +183,23 @@ const propLine = (() => {
         const paths = [...wanted]
           .filter((k) => k.startsWith(league + "/"))
           .slice(0, 16);
-        const [catalog, ...results] = await Promise.all(
-          [league, ...paths].map(path => get(path, browsing, path!==league && !priority.has(path))),
-        );
+        let catalog, results, pilotFixture;
+        if (pilot && league === "NBA") {
+          // Read a selected matchup's generation before using cached player quotes.
+          catalog = await get(league, browsing);
+          const matches = catalog.games.filter(g => matchGame(g, pilot));
+          if (matches.length === 1 && Array.isArray(matches[0].ids))
+            pilotFixture = matches[0];
+          const members = new Set(pilotFixture?.ids);
+          results = await Promise.all(paths.map(path => get(
+            path, browsing, !priority.has(path),
+            members.has(path.split("/")[1]) ? catalog.at : undefined,
+          )));
+        } else {
+          [catalog, ...results] = await Promise.all(
+            [league, ...paths].map(path => get(path, browsing, path!==league && !priority.has(path))),
+          );
+        }
         reports.set(league, catalog.status);
         stamps.set(league, catalog.at);
         paths.forEach((path, i) => reports.set(path, results[i].status));
@@ -254,6 +273,15 @@ const propLine = (() => {
               game.players.push(who);
               continue;
             }
+            if (pilot && matchGame(g, pilot) &&
+                (g !== pilotFixture || data.at !== catalog.at)) {
+              if (data.games.length) {
+                game.syncing = true;
+                reports.set(paths[pos], "syncing");
+              }
+              game.players.push(who);
+              continue;
+            }
             const detail = data.games.find(
               (x) =>
                 matchGame(x, g) &&
@@ -317,6 +345,13 @@ const propLine = (() => {
                 price: q.price,
                 alternate: q.alternate,
                 updatedAt: q.updatedAt,
+                ...(g === pilotFixture ? { timing: {
+                  snapshotAt: data.at,
+                  ...(Number.isSafeInteger(data.verifiedAt) &&
+                    data.at <= data.verifiedAt && data.verifiedAt <= data.receivedAt
+                    ? { verifiedAt: data.verifiedAt } : {}),
+                  receivedAt: data.receivedAt,
+                } } : {}),
                 expiresAt: new Date(time + 600000).toISOString(),
                 destination: null,
                 canLink: raw.canLink === true,
@@ -452,7 +487,8 @@ const propLine = (() => {
       listings: games.reduce((n, g) => n + players(g).length, 0),
     };
   }
-  return { enabled, preview, previewStatus, sync, want, board, players, chooser, status, coverage };
+  const syncing = game => !!board(game.league).find(g => matchGame(g, game))?.syncing;
+  return { enabled, preview, previewStatus, sync, want, board, players, chooser, status, coverage, syncing };
 })();
 
 // The lab uses a sportsbook threshold only as a reference for the user's sample.

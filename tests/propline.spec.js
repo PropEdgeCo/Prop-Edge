@@ -2,9 +2,10 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 test.use({ serviceWorkers: "block" });
 for (const league of ["NBA", "NFL"])
-  for (const entry of ["matchup","player","spread","recheck","draftkings"]) test(
-    league + (entry==="draftkings" ? " DraftKings rechecks exact alternates" : entry==="recheck" ? " FanDuel rechecks expired exact picks without dropping closed games" : entry==="spread" ? " pregame spread across Home, Games and Parlay" : entry==="matchup" ? " matchup loads Worker prices and adds directly without player search" : " PropLine player to slip, comparison, baseline and outage"),
+  for (const entry of ["matchup","player","spread","recheck","draftkings",...(league === "NBA" ? ["pipeline"] : [])]) test(
+    league + (entry==="pipeline" ? " pilot keeps the board, research and slip on a consistent price snapshot" : entry==="draftkings" ? " DraftKings rechecks exact alternates" : entry==="recheck" ? " FanDuel rechecks expired exact picks without dropping closed games" : entry==="spread" ? " pregame spread across Home, Games and Parlay" : entry==="matchup" ? " matchup loads Worker prices and adds directly without player search" : " PropLine player to slip, comparison, baseline and outage"),
     async ({ page }) => {
+      const pilot = entry === "pipeline";
       const recheck = ["recheck","draftkings"].includes(entry);
       const book = entry==="recheck" ? "FanDuel" : "DraftKings";
       const spread = entry === "spread";
@@ -63,6 +64,9 @@ for (const league of ["NBA", "NFL"])
       await page.route("**/data/" + league.toLowerCase() + "/board.json", (r) =>
         r.fulfill({ json: [[...fixture, null, null]] }),
       );
+      const firstSnapshot = Date.now() - 8000;
+      const sourceTime = new Date(firstSnapshot - 500).toISOString();
+      let catalogAt = firstSnapshot, detailAt = firstSnapshot;
       let detailRequests = 0;
       let failed = false,
         expanded = false;
@@ -80,13 +84,13 @@ for (const league of ["NBA", "NFL"])
             offers: [false, true].map((alternate, i) => ({
               book,
               bookId:book.toLowerCase(),
-              canLink:recheck,
+              canLink:recheck || pilot,
               side: "Over",
               price: -110,
               market,
               line: 20.5 + i,
               alternate,
-              updatedAt: new Date(Date.now() - 3000).toISOString(),
+              updatedAt: pilot ? sourceTime : new Date(Date.now() - 3000).toISOString(),
             })),
           };
           if (expanded)
@@ -110,7 +114,8 @@ for (const league of ["NBA", "NFL"])
           return r.fulfill({
             headers,
             json: {
-              at: Date.now() - 100,
+              at: pilot ? (path === "/v1/NBA" ? catalogAt : detailAt) : Date.now() - 100,
+              ...(pilot ? { verifiedAt: (path === "/v1/NBA" ? catalogAt : detailAt) + 200 } : {}),
               status: "current",
               games:
                 path === "/v1/" + league
@@ -122,8 +127,51 @@ for (const league of ["NBA", "NFL"])
           });
         },
       );
-      await page.goto("/");
+      await page.goto(pilot ? "/?nbaPipeline=1" : "/");
       if (nba) await page.locator("#nbaLoad").click();
+      if (pilot) {
+        await page.click(".slip");
+        await page.locator(".slateGame").filter({hasText:"Props"}).first().click();
+        const price = page.locator(".boardPick").first();
+        await expect(price).toContainText("20.5");
+        const stamp = page.locator(".lineCoverage small");
+        await expect(stamp).toHaveAttribute("title", /Source .*Snapshot .*Verified .*Received /);
+        const getTiming = () => page.evaluate(() => liveBooks().find(q => q.line === 20.5).timing);
+        const timing = await getTiming();
+        expect(timing).toMatchObject({snapshotAt:firstSnapshot,verifiedAt:firstSnapshot+200});
+        expect(timing.receivedAt).toBeGreaterThanOrEqual(timing.verifiedAt);
+        await page.locator(".boardName").click();
+        await expect(page.locator("#profile.active .bars button").first()).toBeVisible();
+        expect((await getTiming()).snapshotAt).toBe(timing.snapshotAt);
+        await page.locator(".chartPick").click();
+        await page.locator(".returnToBuilder").click();
+        const original = await page.evaluate(() => legs[0]);
+        expect(original).toMatchObject({line:20.5,price:-110,bookId:"draftkings",playerId:"NBA-"+player.id});
+        catalogAt += 5000;
+        await page.evaluate(() => loadBooks(true));
+        await expect(page.locator(".boardPick")).toHaveCount(0);
+        await expect(stamp).toHaveText("Prices syncing");
+        expect(await page.evaluate(() => legs)).toEqual([original]);
+        detailAt = catalogAt;
+        await page.evaluate(() => loadBooks(true));
+        await expect(price).toHaveAttribute("aria-pressed","true");
+        expect((await getTiming()).snapshotAt).toBe(catalogAt);
+        let transferred;
+        await page.route("**/v1/slip", r=>{
+          transferred = r.request().postDataJSON();
+          return r.fulfill({
+            headers:{"Access-Control-Allow-Origin":"*"},
+            json:{link:"https://sportsbook.draftkings.com/example?outcomes=test"},
+          });
+        });
+        await page.click("#reviewPicks");
+        await page.click("#transferBook");
+        await expect(page.locator(".sharedDialog a")).toHaveText(/Open DraftKings/);
+        expect(transferred).toEqual([[
+          "NBA",player.id,original.matchup,startsAt,market,"draftkings","Over",20.5,-110,"",sourceTime,
+        ]]);
+        return;
+      }
       if (recheck) {
         let posts = 0;
         await page.route("**/v1/slip", r => {
