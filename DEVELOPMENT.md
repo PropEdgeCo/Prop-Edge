@@ -522,3 +522,7 @@ At e5c9cea3099e4d343fa13586d5e017c748c21541 (11:34:43 UTC), offline replay rose 
 - The latest-price label carries source, snapshot and receipt times. New Worker writes add the verified timestamp on successful publication. The label still works with older snapshots. Clock readings use the service and browser clocks. Timings do not grant extra price validity or alter the exact transfer contract.
 - Replay one matchup in `tests/propline.spec.js`. Check research, add, mismatched generation, recovery and the exact DraftKings request through intercepted routes. No additional upstream polling, paid dependency, credentials, bulk price access or provider retention. Stats and projection jobs continue independently for this first slice.
 - Verify a published v70 build and the Worker timing field after approved releases. Use the pilot on one actual matchup before expanding coverage. Disable it by removing the URL parameter.
+
+## Data overhaul #73, quote identity and forward research
+
+The [phase verification](docs/verification/data-overhaul.md) records a published-endpoint coverage sample, the limits of alternative-provider checks, exact variant preservation and the prospective projection cohort. Main, alternate and milestone prices remain distinct on the player screen. The offline forecast audit checks 1,292 NFL and 7,876 NBA graded outcomes. Existing forecasts and release gates stay in place. Pages v71 follows approval. No Worker rollout is required.

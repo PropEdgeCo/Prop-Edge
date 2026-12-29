@@ -217,7 +217,7 @@ function currentOffers(d, now = Date.now(), ingest = false, research = false) {
       )
     )
       continue;
-    const key = JSON.stringify([q.bookId || q.book, q.market, q.line, q.side]);
+    const key = JSON.stringify([quoteVariant(q), q.requiresSelection ? selectionKey(q) : ""]);
     if (
       !offers.has(key) ||
       Date.parse(offers.get(key).updatedAt) < Date.parse(q.updatedAt)

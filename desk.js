@@ -210,7 +210,8 @@ function offerActions(d, key, out, quote, games, windowName) {
             price: quote.price,
             bookId: quote.bookId,
             selectionKey: selectionKey(quote),
-            ...(quote.providerStart ? {providerStart:quote.providerStart,alternate:quote.alternate} : {}),
+            alternate: !!quote.alternate,
+            ...(quote.providerStart ? {providerStart:quote.providerStart} : {}),
             expiresAt: quote.expiresAt,
             matchup: d.propEvent.away ? eventLabel(d.propEvent) : undefined,
           };

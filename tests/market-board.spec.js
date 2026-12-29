@@ -298,3 +298,30 @@ test("no-link offers stay selectable for research without displacing a transfera
   expect(await page.evaluate(()=>legs.map(p=>p.bookId))).toEqual(["fanduel"]);
   await checkWidths(page);
 });
+
+test("same threshold variants stay distinct and future-dated prices cannot be picked", async ({page}) => {
+  const main = await openBoard(page, "NBA");
+  const result = await page.evaluate(main => {
+    const standard = bookEvent.offers.find(q => q === main || (
+      q.player === main.player && q.market === main.market && q.line === main.line && q.side === main.side
+    ));
+    const alternate = {...standard, alternate:true};
+    const milestone = {...alternate, format:"milestone"};
+    const ahead = {...standard, line:99.5, updatedAt:new Date(Date.now()+60000).toISOString()};
+    bookEvent.offers = [standard, alternate, milestone, ahead];
+    const prices = currentOffers({propEvent:bookEvent,id:main.player});
+    const exact = bookedLeg(alternate);
+    return {
+      variants: prices.map(q=>[!!q.alternate,q.format||"standard"]),
+      live: liveBooks().length,
+      alternateMatches: prices.map(q=>samePick(exact,q)),
+      oldSlipMatches: samePick({...exact,alternate:undefined},standard),
+    };
+  }, main);
+  expect(result).toEqual({
+    variants:[[false,"standard"],[true,"standard"],[true,"milestone"]],
+    live:3,
+    alternateMatches:[false,true,false],
+    oldSlipMatches:true,
+  });
+});
