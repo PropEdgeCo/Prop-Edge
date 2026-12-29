@@ -1,19 +1,35 @@
 """Validated regular-season NBA box scores. Only publish after both teams reconcile."""
-import csv, io, json, pathlib, urllib.request, datetime, os
+import csv, json, pathlib, urllib.request, datetime, os
 from collections import defaultdict
+from hashlib import sha256
 from start_times import nba_time
 
 base="https://www.kaggle.com/api/v1/datasets/"
 slug="eoinamoore/historical-nba-data-and-player-box-scores"
 year=int(os.environ.get("NBA_YEAR","2026"))
 dest=pathlib.Path("data/nba")
-def rows(name):
-    with urllib.request.urlopen(base+"download/"+slug+"/"+name+".csv",timeout=150) as f:
-        yield from csv.DictReader(io.TextIOWrapper(f,encoding="utf-8-sig"))
+inputs = {}
 
-with urllib.request.urlopen(base+"view/"+slug,timeout=60) as response:
-    meta=json.load(response)
-assert meta["licenseName"]=="CC0: Public Domain"
+def rows(name):
+    url = base + "download/" + slug + "/" + name + ".csv"
+    digest = sha256()
+    with urllib.request.urlopen(url, timeout=150) as response:
+        def lines():
+            for i, raw in enumerate(response):
+                digest.update(raw)
+                yield raw.decode("utf-8-sig" if i == 0 else "utf-8")
+        yield from csv.DictReader(lines())
+    inputs[name] = {"url": url, "sha256": digest.hexdigest()}
+
+def source_version():
+    with urllib.request.urlopen(base+"view/"+slug,timeout=60) as response:
+        meta = json.load(response)
+    version = meta.get("currentVersionNumber")
+    if meta.get("licenseName") != "CC0: Public Domain" or type(version) is not int or version < 1:
+        raise ValueError("Unverified NBA source license or version")
+    return version
+
+version = source_version()
 
 prefix=f"2{year%100:02}"
 games={}
@@ -71,6 +87,8 @@ for r in rows("PlayerStatistics"):
 for gid,g in games.items():
     for side in ("home","away"):
         assert scores[gid,side]==int(g[side+"Score"]), (gid,side,scores[gid,side],g[side+"Score"])
+if source_version() != version:
+    raise ValueError("NBA dataset changed during import. Replay a stable source revision.")
 dest.mkdir(parents=True,exist_ok=True)
 index=[]
 for p in players.values():
@@ -79,6 +97,7 @@ for p in players.values():
     index.append({**p,"records":len(logs),"playedLastListing":played,"lastPlayedDate":logs[0][0] if logs else None})
     (dest/(p["id"]+".json")).write_text(json.dumps(logs,separators=(",",":")))
 data=dict(season=year,asof=max(p["last_date"] for p in index),keys=labels,players=sorted(index,key=lambda p:p["name"]),fixtures=sorted(fixtures.values()),defense=defense)
+data["provenance"] = {"dataset": slug, "version": version, "license": "CC0-1.0", "inputs": inputs}
 from lineups import nba_starts
 nba_starts(data,starts)
 (dest/"index.json").write_text(json.dumps(data,separators=(",",":")))

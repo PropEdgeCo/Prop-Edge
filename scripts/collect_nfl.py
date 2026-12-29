@@ -71,17 +71,13 @@ def attach_snaps(players,year):
     if not matched: raise ValueError("No snap records matched")
     print("Matched snap records:",matched)
     return url
-def collect(year):
-    games=schedule(year)
-    url=BASE+f"stats_player_week_{year}.csv"
-    with urllib.request.urlopen(url,timeout=90) as response:
-        raw=response.read(40_000_001)
-    if len(raw)>40_000_000: raise ValueError("Dataset too large")
+def parse_player_rows(raw, games, year, metrics=METRICS, regular_only=False):
     reader=csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
     required={"player_id","player_display_name","season","week","season_type","passing_yards","rushing_yards","receiving_yards"}
     if not required.issubset(reader.fieldnames or []): raise ValueError("Unexpected schema")
     seen=set(); players={}; rejected=0
     for row in reader:
+        if regular_only and row["season_type"] != "REG": continue
         pid=row["player_id"]
         if not re.fullmatch(r"[0-9]{2}-[0-9]+",pid or ""):
             rejected+=1
@@ -92,7 +88,7 @@ def collect(year):
         if key in seen: raise ValueError("Duplicate player week")
         seen.add(key)
         stats={}
-        for k in METRICS:
+        for k in metrics:
             value=row.get(k)
             if value in (None,"","NA","NaN"): continue
             n=float(value)
@@ -110,11 +106,21 @@ def collect(year):
         team=row.get("team") or row.get("recent_team")
         opponent=row.get("opponent_team")
         match=games.get((week,row["season_type"],team,opponent))
-        if not match: raise ValueError(f"Unmatched completed game: {week} {team} {opponent}")
+        if not match or (row.get("game_id") and row["game_id"] != match["game_id"]):
+            raise ValueError(f"Unmatched completed game: {week} {team} {opponent}")
         p["games"].append({"week":week,"season_type":row["season_type"],"team":team,"opponent":opponent,"stats":stats,**match})
     print("Excluded rows with invalid player IDs:",rejected)
     if rejected>max(10,len(seen)*0.01): raise ValueError("Excessive invalid player IDs")
     if len(players)<100: raise ValueError("Unexpectedly small dataset")
+    return players,rejected
+
+def collect(year):
+    games=schedule(year)
+    url=BASE+f"stats_player_week_{year}.csv"
+    with urllib.request.urlopen(url,timeout=90) as response:
+        raw=response.read(40_000_001)
+    if len(raw)>40_000_000: raise ValueError("Dataset too large")
+    players,rejected=parse_player_rows(raw,games,year)
     snap_source=attach_snaps(players,year)
     return {"source":url,"snap_source":snap_source,"player_mapping_source":PLAYER_URL,"schedule_source":SCHEDULE,"attribution":"nflverse contributors / nflfastR player summary statistics","license":"https://creativecommons.org/licenses/by/4.0/","retrieved_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),"season":year,"excluded_invalid_id_rows":rejected,"players":list(players.values())}
 if __name__=="__main__":
