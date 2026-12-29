@@ -246,10 +246,14 @@ test("NBA three-leg slip keeps the exact tapped ID when main and alternate overl
   await page.goto("/");
   await page.locator("#nbaLoad").click();
   await page.locator(".slip").click();
-  await page.evaluate(async () => {
+  const overlap = await page.evaluate(async () => {
     await loadBooks();
-    for (const q of liveBooks()) toggleBookPick(q);
+    const offers = liveBooks();
+    const choices = offers.filter(q => q.player === "11");
+    for (const q of offers.filter(q => q.player !== "11" || !q.alternate)) toggleBookPick(q);
+    return choices.map(q => [q.alternate, selectionKey(q), q.requiresSelection]);
   });
+  expect(overlap).toEqual([[false, "42.1:21", true], [true, "42.4:24", true]]);
   await page.locator("#reviewPicks").click();
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", {
@@ -279,6 +283,16 @@ test("NBA three-leg slip keeps the exact tapped ID when main and alternate overl
   await page.locator("#copyPicks").click();
   await expect(page.locator("#fdText")).toHaveValue(url.href);
   await expect(page.locator("#fdText")).toBeVisible();
+  const alternateLink = await page.evaluate(() => {
+    const choices = liveBooks().filter(q => q.player === "11");
+    toggleBookPick(choices.find(q => q.alternate));
+    const link = currentHandoff();
+    toggleBookPick(choices.find(q => !q.alternate));
+    return link;
+  });
+  const alternate = new URL(alternateLink);
+  expect(alternate.searchParams.get("marketId[1]")).toBe("42.4");
+  expect(alternate.searchParams.get("selectionId[1]")).toBe("24");
   await page.evaluate(() => {
     delete legs[1].selectionKey;
     renderLegs();
@@ -286,7 +300,7 @@ test("NBA three-leg slip keeps the exact tapped ID when main and alternate overl
   await expect(page.locator("#parlayHint")).toContainText("Pick 2 · Fixture 1");
   await expect(page.locator("#makeParlay")).toBeHidden();
   await page.evaluate(() => {
-    legs[1] = bookedLeg(liveBooks()[1]);
+    legs[1] = bookedLeg(liveBooks().find(q => q.player === "11" && !q.alternate));
     renderLegs();
   });
   event.offers[1].links = links(7);

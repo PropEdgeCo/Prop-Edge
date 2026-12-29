@@ -238,7 +238,9 @@ function readBookCard(card, roster, context, league) {
       Date.parse(q.expiresAt) <= Date.now()
     )
       continue;
-    const key = JSON.stringify([q.player, quoteVariant(q)]);
+    // Require a selection ID when a book publishes more than one selection
+    // for this cut, even if the two offers are explicitly labeled variants.
+    const key = JSON.stringify([q.player, q.market, q.format || "", q.line, q.side, q.bookId]);
     const rows = thresholds.get(key) || [];
     rows.push(q);
     thresholds.set(key, rows);
