@@ -239,6 +239,7 @@ test("native share, copy fallback and read-only recipient reject substitutions",
  Object.defineProperty(navigator,"clipboard",{value:{writeText:async t=>window.clip=t}})
  legs[0].secret="private-test"
  })
+ await page.locator(".slipShare summary").click()
  await page.click("#shareResearch")
  await page.click("#copyResearch")
  const link=await page.evaluate(()=>window.sent===window.clip&&window.sent)
@@ -279,6 +280,7 @@ test("provider link review prevents changed picks and mixed books",async({page})
  await d.getByText("Close").click()
  await page.evaluate(()=>{legs[1].bookId="draftkings";renderLegs()})
  await expect(page.locator("#transferBook")).toBeHidden()
+ await page.locator(".slipShare summary").click()
  await expect(page.locator("#copyResearch")).toBeVisible()
 })
 

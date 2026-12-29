@@ -230,6 +230,7 @@ test("CORS, fixed input, edge rate limits and redacted failure", async () => {
   assert.equal((await call("/v1/NBA")).status, 429);
 });
 
+const featuredScope = "fanduel,draftkings,betmgm,fanatics,thescorebet";
 test("period keys remain distinct and milestone thresholds survive public selection", () => {
   const q = {
     ...outcome,
@@ -586,8 +587,8 @@ test("NBA processing failure recovers in reserved slots and restores full scope"
   assert.equal(requests.length,10);
   assert.equal(budget.count,10);
   assert.deepEqual(requests.filter(([nba])=>nba).map(([,books])=>books),
-    [null,...Array(3).fill("fanduel,draftkings,thescorebet"),null]);
-  assert.ok(requests.filter(([nba])=>!nba).every(([,books])=>books===null));
+    [featuredScope,...Array(3).fill("fanduel,draftkings,thescorebet"),featuredScope]);
+  assert.ok(requests.filter(([nba])=>!nba).every(([,books])=>books===featuredScope));
 });
 
 test("stream size limit stays closed and diagnostics never echo provider text", async () => {
@@ -618,7 +619,7 @@ test("priority failure cannot trap future NBA refreshes or bypass provider stops
   });
   await tick(now);
   assert.equal(calls.length,2);
-  assert.equal(calls[1].searchParams.has("bookmakers"),false);
+  assert.equal(calls[1].searchParams.get("bookmakers"),featuredScope);
   assert.equal(last.state,"paused");
   await tick(now+300000);
   assert.equal(calls.length,2);
@@ -674,7 +675,7 @@ test("an oversized NBA probe can recover in-slot once without replacing quota or
     const scope=url.searchParams.get("bookmakers");
     calls.push(scope);
     if(url.pathname.includes("football")) return Response.json([],{headers:ok().headers});
-    if(!scope)return new Response('[{"padding":"'+"x".repeat(16000001)+'"}]',{headers:ok().headers});
+    if(scope===featuredScope)return new Response('[{"padding":"'+"x".repeat(16000001)+'"}]',{headers:ok().headers});
     assert.equal(scope,"fanduel,draftkings,thescorebet");
     assert.equal(budget.recoveries,1);
     return ok();
@@ -726,18 +727,18 @@ test("oversized NFL response recovers exactly once without losing NBA or widenin
     const scope=url.searchParams.get("bookmakers");
     calls.push(scope);
     if(url.pathname.includes("basketball")) return ok();
-    if(!scope)return new Response('[{"padding":"'+"x".repeat(16000001)+'"}]',{headers:ok().headers});
+    if(scope===featuredScope)return new Response('[{"padding":"'+"x".repeat(16000001)+'"}]',{headers:ok().headers});
     assert.equal(scope,"fanduel,draftkings");
     assert.equal(budget.recoveries,1);
     return Response.json([game],{headers:ok().headers});
   });
   await Promise.all([tick(now),tick(now)]);
-  assert.deepEqual(calls,[null,"fanduel,draftkings",null]);
+  assert.deepEqual(calls,[featuredScope,"fanduel,draftkings",featuredScope]);
   assert.equal(last.NFL.state,"ok");
   assert.equal(last.NBA.state,"ok");
   assert.equal(select(saved[0],"00-0000001",now).games[0].offers[0].bookId,"draftkings");
   await tick(now+300000);
-  assert.deepEqual(calls.slice(3),["fanduel,draftkings",null]);
+  assert.deepEqual(calls.slice(3),["fanduel,draftkings",featuredScope]);
   assert.equal(budget.recoveries,1);
   assert.equal(budget.count,4);
 });

@@ -6,6 +6,7 @@ const propLine = (() => {
     /^https:\/\/propedge-api-sky-f722\.[a-z0-9-]+\.workers\.dev$/.test(
       propLineHost,
     );
+  const featuredBooks = new Set(["fanduel", "draftkings", "betmgm", "fanatics", "thescorebet"]);
   const states = new Map(),
     checkedAt = new Map();
   const pending = new Map(),
@@ -290,7 +291,7 @@ const propLine = (() => {
                 !(time <= Date.now() && Date.now() - time < 600000) ||
                 !/^[a-z0-9_]+$/.test(q.market) ||
                 !/^[a-z0-9_]+$/.test(q.bookId) ||
-                ["caesars", "bet365", "circa"].includes(q.bookId) ||
+                !featuredBooks.has(q.bookId) ||
                 typeof q.book !== "string" ||
                 !q.book ||
                 !["Over", "Under"].includes(q.side) ||

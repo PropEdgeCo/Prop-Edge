@@ -501,3 +501,11 @@ Browser CI follow-up. Slip review's shared message had dropped the distinction b
 ## NBA comparison replay on December 28, 2026
 
 At e5c9cea3099e4d343fa13586d5e017c748c21541 (11:34:43 UTC), offline replay rose from 0 sides to 182 across 34 player/market/game records, including six Payton Pritchard sides. Require a unique same-revision fixture, the scheduled frozen start and a consistent event ID before allowing up to 15 minutes of NBA clock drift. Stop at the earlier time. Nine tests passed with `python3 -B scripts/test_ehr_v2.py`. Draft only. No archive backfill, forecast edits or probability release.
+
+## December 28, 2026 — focused builder and price recovery
+
+- Keep FanDuel, DraftKings, BetMGM, Fanatics and theScore Bet in the PropLine board and upstream request. The existing narrower recovery scope, sportsbook transfer checks and request budget still apply. The separate Odds API scope remains as configured.
+- Place a refresh control next to the matchup's latest quote time. Keep injury sources below the selection controls and group sharing actions in the slip. Home, Games and player stats retain their existing controls.
+- A saved DraftKings or FanDuel leg can become transferable after expiry when exactly one fresh, linkable PropLine quote confirms the original fixture, market, threshold, side, variant and price. Removed and repriced legs still require review.
+- Add a 10:17 UTC NBA historical refresh opportunity alongside the 15:17 UTC slot. Both jobs use the same CC0 source and reconciliation gate. This is postgame box score data. Freshness depends on source publication. PropLine still checks pregame prices on five-minute slots.
+- Production at 01:01–01:05 UTC returned two legs for each book in each sport. FanDuel NBA and DraftKings NBA used Warriors–Suns and Timberwolves–Nuggets. The NFL tests paired Giants–Lions and Ravens–Bengals across dates. One NFL FanDuel attempt returned a 409 before the next check succeeded. Native app prefill is unverified. The new request scope requires an approved Worker rollout. The v68 shell and NBA schedule require merge approval. No additional spending.
