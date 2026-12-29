@@ -130,7 +130,7 @@ for (const league of ["NBA", "NFL"]) {
   });
 }
 
-test("switching markets and opening a profile leave the slip unchanged", async ({ page }) => {
+test("research the selected market, add the exact quote and review the slip", async ({ page }) => {
   await openBoard(page, "NBA");
   const board = page.locator(".marketBoard");
   await board.locator('.boardMarkets button[data-stat="rebounds"]').click();
@@ -140,6 +140,45 @@ test("switching markets and opening a profile leave the slip unchanged", async (
   await player.locator(".boardName").press("Enter");
   await expect(page.locator("#profile.active #profileHero")).toContainText("LUKA DONCIC");
   expect(await page.evaluate(() => legs)).toEqual([]);
+  const chart = page.locator("#profile .marketDetail");
+  await expect(page.locator('#profile .marketRow[aria-expanded="true"]')).toHaveAttribute("data-market", "rebounds");
+  await expect(chart.locator(".bars")).toBeVisible();
+  const add = chart.locator(".chartPick");
+  await expect(add).toHaveText("Add Over 7.5 · Fixture -110");
+  await add.click();
+  await expect(add).toHaveText("Remove Over 7.5 · Fixture -110");
+  expect(await page.evaluate(() => legs)).toMatchObject([
+    {event:"fixture",playerId:"NBA-1629029",market:"rebounds",bookId:"fixture",side:"Over",line:7.5,price:-110},
+  ]);
+  await chart.locator(".returnToBuilder").click();
+  await expect(player.locator(".boardName")).toBeFocused();
+  await expect(player.locator(".boardPick")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#reviewPicks").click();
+  await expect(page.locator("#legs .leg")).toHaveCount(1);
+  await expect(page.locator("#legs")).toContainText("Over 7.5");
+});
+
+test("a withdrawn quote opens the requested chart with the slip unchanged", async ({page}) => {
+  await openBoard(page, "NBA");
+  const player = page.locator('.boardPlayer[data-player="1629029"]');
+  await player.locator('.boardPick[data-side="Over"]').click();
+  const pick = await page.evaluate(() => legs[0]);
+  await page.evaluate(() => {
+    // Simulate withdrawal during the profile's normal pre-render price check.
+    loadBooks = async () => {
+      bookEvent.offers = bookEvent.offers.filter(q => q.market !== "points");
+      return bookEvent;
+    };
+  });
+  await player.locator(".boardName").click();
+  const chart = page.locator("#profile.active .marketDetail");
+  await expect(page.locator('#profile .marketRow[aria-expanded="true"]')).toHaveAttribute("data-market", "points");
+  await expect(chart.getByRole("status")).toContainText("original quote changed or expired");
+  await expect(chart.locator(".bars")).toBeVisible();
+  await expect(chart.locator(".chartPick")).toBeHidden();
+  expect(await page.evaluate(() => legs)).toEqual([pick]);
+  await chart.locator(".returnToBuilder").click();
+  await expect(page.locator("#slipSize")).toHaveText("1");
 });
 
 test("market filters, keyboard, accessible names and return from research", async ({ page }) => {

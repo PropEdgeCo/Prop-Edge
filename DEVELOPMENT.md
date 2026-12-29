@@ -509,3 +509,9 @@ At e5c9cea3099e4d343fa13586d5e017c748c21541 (11:34:43 UTC), offline replay rose 
 - A saved DraftKings or FanDuel leg can become transferable after expiry when exactly one fresh, linkable PropLine quote confirms the original fixture, market, threshold, side, variant and price. Removed and repriced legs still require review.
 - Add a 10:17 UTC NBA historical refresh opportunity alongside the 15:17 UTC slot. Both jobs use the same CC0 source and reconciliation gate. This is postgame box score data. Freshness depends on source publication. PropLine still checks pregame prices on five-minute slots.
 - Production at 01:01–01:05 UTC returned two legs for each book in each sport. FanDuel NBA and DraftKings NBA used Warriors–Suns and Timberwolves–Nuggets. The NFL tests paired Giants–Lions and Ravens–Bengals across dates. One NFL FanDuel attempt returned a 409 before the next check succeeded. Native app prefill is unverified. The new request scope requires an approved Worker rollout. The v68 shell and NBA schedule require merge approval. No additional spending.
+
+## Research to parlay
+
+- Open the selected market when researching from the builder, including its historical chart when the original quote is withdrawn. Put the current reference quote's exact add, replace or remove action beside Back to parlay. The existing quote and slip validators remain the source of truth.
+- Returning restores the player by stable player and market identifiers. Keep the matchup, filters and picks. Services, freshness thresholds and sportsbook handoff protocol are unchanged. Bump the offline shell to v69.
+- Coverage includes adding the exact quote from the chart, returning to the same row, reviewing the slip, alternate-line preservation and quote withdrawal during profile load. Use the browser fixture for reproducible screenshots. Physical device and production rollout follow review.

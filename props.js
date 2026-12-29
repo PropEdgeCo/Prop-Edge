@@ -676,6 +676,22 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
   windows.push(["Season", season]);
   let active = Math.max(0, $("startRange").selectedIndex);
   const selectors = [];
+  const origin = lastPlayer?.page === "parlay" && lastPlayer.quote ? lastPlayer : null;
+  let chartPick;
+  if (origin) {
+    const actions = node("div", null, "chartActions");
+    const back = action("← Back to parlay", () => $("profileBack").click(), "jump returnToBuilder");
+    chartPick = action("", () => toggleBookPick(chartPick.quote), "btn bookToggle chartPick");
+    chartPick.hidden = true;
+    actions.append(back, chartPick);
+    const available = liveBooks();
+    if (key === origin.quote.market && !available.some(q => samePick(origin.pick, q))) {
+      const notice = node("small", "The original quote changed or expired.", "muted");
+      notice.setAttribute("role", "status");
+      actions.append(notice);
+    }
+    detail.append(actions);
+  }
   if (offers.length) {
     const now = Date.now();
     const count = new Set(offers.filter(q => Date.parse(q.updatedAt) <= now &&
@@ -760,6 +776,12 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
     if (picked.some((q) => q && !live.includes(q))) {
       renderProfile("Props");
       return;
+    }
+    if (chartPick) {
+      chartPick.quote = ref;
+      chartPick.hidden = !ref || !liveBooks().includes(ref);
+      if (chartPick.hidden) chartPick.removeAttribute("aria-pressed");
+      updateBookButtons();
     }
     paint(ref);
     [...controls.children].forEach((b, i) =>

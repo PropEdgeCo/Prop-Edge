@@ -831,8 +831,9 @@ function updateBookButtons() {
       [q.playerName, marketLabel(q.market), b.textContent, q.book].join(" · "));
   }
   for (const b of document.querySelectorAll(".bookToggle,.tapOffer")) {
-    const q = b.quote,
-      prior = legs.find((p) => legMatch(p, q)),
+    const q = b.quote;
+    if (!q) continue;
+    const prior = legs.find((p) => legMatch(p, q)),
       selected = prior && (b.researchOnly ? !prior.book && prior.line === q.line && prior.side === q.side : samePick(prior, q));
     const verb = selected ? "Remove" : prior ? "Replace" : "Add";
     if (b.classList.contains("tapOffer")) {
@@ -841,6 +842,8 @@ function updateBookButtons() {
         if (child.previousSibling?.nodeType === Node.ELEMENT_NODE) child.before(" ");
       b.querySelector("strong").textContent =
         (selected ? "✓ " : prior ? "↔ " : "+ ") + pickLabel(q);
+    } else if (b.classList.contains("chartPick")) {
+      b.textContent = verb + " " + pickLabel(q) + " · " + q.book + " " + priceText(q.price);
     } else b.textContent = verb;
     b.setAttribute("aria-pressed", String(!!selected));
     const label = b.classList.contains("tapOffer")

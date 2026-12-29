@@ -897,26 +897,20 @@ function drawDirectory(more = false) {
           const row = [
             ...document.querySelectorAll("#profile .marketRow"),
           ].find((r) => r.dataset.market === q.market);
-          if (row && match) {
-            row.referenceOffer = match;
+          if (row && (match || origin.page === "parlay")) {
+            if (match) row.referenceOffer = match;
             row.click();
-            if (origin.page === "parlay") {
-              const back = action(
-                "← Back to parlay",
-                () => $("profileBack").click(),
-                "jump returnToBuilder",
-              );
-              document.querySelector(".marketDetail")?.prepend(back);
-            }
-            const books = document.querySelector(".marketDetail details");
+            const detail = document.querySelector(".marketDetail");
+            const books = detail?.querySelector("details");
             if (origin.compare && books?.querySelector("select"))
               books.open = true;
+            detail?.querySelector(".returnToBuilder")?.focus({ preventScroll: true });
           } else {
             const warning = node(
               "p",
               match
                 ? "No recorded history for this pick."
-                : "Selected offer changed or expired. Return to choose another.",
+                : "Selected offer changed or expired.",
               "accent",
             );
             warning.setAttribute("role", "status");
@@ -968,7 +962,10 @@ $("profileBack").onclick = () => {
           (b) =>
             b.pick
               ? b.pick === origin.button.pick
-              : (origin.pick && b.offer && samePick(origin.pick, b.offer)) || (b.getAttribute("aria-label") && b.getAttribute("aria-label") === origin.button.getAttribute("aria-label")),
+              : (origin.pick && b.offer && samePick(origin.pick, b.offer)) ||
+                (b.dataset.player && b.dataset.player === origin.button.dataset.player &&
+                  b.dataset.market === origin.button.dataset.market) ||
+                (b.getAttribute("aria-label") && b.getAttribute("aria-label") === origin.button.getAttribute("aria-label")),
         );
     if (target) {
       window.scrollBy(0, target.getBoundingClientRect().top - origin.top);
