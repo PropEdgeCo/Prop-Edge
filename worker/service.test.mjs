@@ -491,34 +491,46 @@ test("private exact two-leg transfer, quota and provider failures",async()=>{
  assert.ok(!validSlip([rows[0],rows[0]]))
  assert.ok(!validSlip([rows[0],rows[1].map(x=>x==="draftkings"?"fanduel":x)]))
  let usage,calls=0
+ const reasons=[]
  const store={lookup:(l,id)=>select(snapshot,id,now,true),budget:()=>({}),read:()=>usage,write:(k,v)=>usage=v}
  const link="https://sportsbook.draftkings.com/example"
  const result={book:"draftkings",bet_link:link,legs:e.bookmakers[0].markets.map(m=>{
  const o=m.outcomes[0]
  return {outcome_id:String(o.outcome_id),event_id:e.id,market_key:m.key,name:o.name,description:o.description,point:o.point}
  })}
- const submit=(patch={},clock=()=>now)=>transfer(store,rows,"private",async(url,opts)=>{
+ const submit=(patch={},clock=()=>now,status=200)=>transfer(store,rows,"private",async(url,opts)=>{
  calls++
  assert.equal(url.searchParams.get("outcome_ids"),"681234,681235")
  assert.equal(opts.headers["X-API-Key"],"private")
  assert.equal(opts.redirect,"manual")
- return Response.json({...result,...patch},{headers:{"X-Daily-Limit":"1000","X-Daily-Remaining":"800"}})
- },clock)
+ return Response.json({...result,...patch},{status,headers:{"X-Daily-Limit":"1000","X-Daily-Remaining":"800"}})
+ },clock,reason=>reasons.push(reason))
  assert.equal(await submit(),link)
+ assert.deepEqual(reasons,[])
  assert.equal(await submit(),null)
+ assert.equal(reasons.at(-1),"cooldown")
  assert.equal(calls,1)
  usage={...usage,next:0,count:144}
  assert.equal(await submit(),null)
+ assert.equal(reasons.at(-1),"budget_guard")
+ for (const status of [404,422]) {
+ usage=null
+ assert.equal(await submit({},()=>now,status),null)
+ assert.equal(reasons.at(-1),"provider_http_"+status)
+ }
  for(const patch of [...["point","market_key","event_id","period","description","name"].map(k=>({legs:[{...result.legs[0],[k]:k==="point"?25.5:"changed"},result.legs[1]]})),{legs:result.legs.slice(1)},{legs:result.legs.slice().reverse()},{book:"fanduel"},{bet_link:link.replace(".com/",".com.invalid/")}]){
  usage=null;assert.equal(await submit(patch),null)
+ assert.equal(reasons.at(-1),patch.bet_link?"provider_url_invalid":"provider_selection_mismatch")
  }
  usage=null
  let time=now
  assert.equal(await submit({},()=>{const t=time;time+=300001;return t}),null)
+ assert.equal(reasons.at(-1),"selection_changed_during_transfer")
  usage=null
  const count=calls
  rows[0][7]++
  assert.equal(await submit(),null)
+ assert.equal(reasons.at(-1),"no_exact_current_selection")
  assert.equal(calls,count)
 })
 
@@ -539,7 +551,9 @@ test("transfer POST enforces origin, length, schema, rate limit and private rout
  allowed=false
  assert.equal((await post()).status,429)
  allowed=true
- assert.equal((await post()).status,409)
+ const refused=await post()
+ assert.equal(refused.status,409)
+ assert.deepEqual(await refused.json(),{error:"unavailable"})
  assert.equal(calls,1)
 })
 

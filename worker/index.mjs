@@ -55,7 +55,11 @@ export class Board extends DurableObject {
       this.write(league, { at, verifiedAt: Date.now(), index, summaries });
     });
   }
-  transfer(rows) { return transfer(this,rows,this.env["Propline-api"]); }
+  transfer(rows) {
+    return transfer(this, rows, this.env["Propline-api"], fetch, Date.now, reason =>
+      console.warn("Sportsbook link unavailable", reason),
+    );
+  }
   lookup(league, id, internal=false) {
     const info = this.read(league);
     const last = this.lastRefresh(league);

@@ -523,6 +523,10 @@ At e5c9cea3099e4d343fa13586d5e017c748c21541 (11:34:43 UTC), offline replay rose 
 - Replay one matchup in `tests/propline.spec.js`. Check research, add, mismatched generation, recovery and the exact DraftKings request through intercepted routes. No additional upstream polling, paid dependency, credentials, bulk price access or provider retention. Stats and projection jobs continue independently for this first slice.
 - Verify a published v70 build and the Worker timing field after approved releases. Use the pilot on one actual matchup before expanding coverage. Disable it by removing the URL parameter.
 
+## Sportsbook link refusal diagnostics
+
+Live Ravens–Bengals DraftKings requests returned the same HTTP 409 for one and two selections. The two-leg request matched two fresh publicly linkable quotes. Add allowlisted reasons to the Worker live tail so a future sample can distinguish storage and snapshot checks from a provider refusal. No public response, billing or provider request changes. The 29 Worker tests pass locally. The diagnostic requires a separately approved Worker rollout.
+
 ## Data overhaul #73, historical inputs
 
 Phases 1–2 reuse the existing NFL importer and add a separate 2024 regular-season archive. It contains 18,112 player-games for 1,996 players across 272 finals. Repeating the pinned-input replay made zero additions or corrections. Tests cover correction replacement, recorded zeros, missing values, duplicates and rejection of disappeared records. No production model or browser payload consumes the added archive by default. Use the optional NFL validation dispatch to check for later upstream corrections.

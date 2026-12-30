@@ -86,21 +86,23 @@ export async function transfer(
   key,
   provider = fetch,
   clock = Date.now,
+  report = () => {},
 ) {
-  if (!key || !validSlip(rows)) return null;
+  const fail = (reason) => {
+    report(reason);
+    return null;
+  };
+  if (!key) return fail("config_missing");
+  if (!validSlip(rows)) return fail("invalid_slip");
   const now = clock(),
     day = Math.floor(now / 86400000);
   const prior = store.read("links");
   const usage = prior?.day === day ? prior : { day, count: 0 };
-  if (
-    usage.blocked ||
-    usage.count >= 144 ||
-    usage.next > now ||
-    store.budget()?.blocked
-  )
-    return null;
+  if (usage.blocked || usage.count >= 144) return fail("budget_guard");
+  if (usage.next > now) return fail("cooldown");
+  if (store.budget()?.blocked) return fail("budget_guard");
   const ids = resolveSlip(store, rows, now);
-  if (!ids) return null;
+  if (!ids) return fail("no_exact_current_selection");
   store.write("links", { day, count: usage.count + 1, next: now + 5000 });
   const url = new URL("https://api.prop-line.com/v1/bet-links/parlay");
   url.searchParams.set("outcome_ids", ids.map((r) => r[0]).join(","));
@@ -119,9 +121,9 @@ export async function transfer(
   ) {
     if (store.read("links")?.day === day)
       store.write("links", { day, blocked: true });
-    return null;
+    return fail(response.ok ? "provider_quota_guard" : "provider_http_" + response.status);
   }
-  if (!response.ok) return null;
+  if (!response.ok) return fail("provider_http_" + response.status);
   const { book, legs, bet_link } = await response.json();
   if (
     book !== rows[0][5] ||
@@ -140,21 +142,25 @@ export async function transfer(
           leg.description ?? null,
           leg.point ?? null,
         ].every((value, j) => value === ids[i][j]),
-    ) ||
+    )
+  )
+    return fail("provider_selection_mismatch");
+  if (
     typeof bet_link !== "string" ||
     bet_link.length > 4096 ||
     !bet_link.startsWith("https://" + hosts.get(book) + "/") ||
     /[\\\s#]/.test(bet_link) ||
     bet_link.includes(key)
   )
-    return null;
+    return fail("provider_url_invalid");
   const dest = new URL(bet_link);
   if (
     dest.hostname !== hosts.get(book) ||
     dest.href !== bet_link ||
-    (dest.pathname === "/" && !dest.search) ||
-    JSON.stringify(resolveSlip(store, rows, clock())) !== JSON.stringify(ids)
+    (dest.pathname === "/" && !dest.search)
   )
-    return null;
+    return fail("provider_url_invalid");
+  if (JSON.stringify(resolveSlip(store, rows, clock())) !== JSON.stringify(ids))
+    return fail("selection_changed_during_transfer");
   return bet_link;
 }
