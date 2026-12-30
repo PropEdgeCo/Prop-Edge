@@ -2071,7 +2071,6 @@ a:focus-visible,
 .marketTitle {flex-wrap:wrap;}
 .slateHead,.slateTeams,.slateGame {display:flex;align-items:center;justify-content:space-between;gap:8px;}
 .slateHead .search {flex:1; min-width:0; font-size:16px; margin:0; padding:9px 5px;}
-.slateHead strong {font:600 24px Teko,sans-serif;}
 .slateGame,.slateAll {border:1px solid #34343a;border-radius:12px;background:#15161b;color:#eee;cursor:pointer;min-height:44px;padding:10px;font-size:13px;text-align:left;}
 .slateGame[aria-pressed=true],.slateAll[aria-pressed=true] {color:#ffda89;border-color:#ba9149;background:#241e12;}
 .slateList {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:6px; margin-top:10px;}
@@ -2093,7 +2092,6 @@ a:focus-visible,
 .gameSelected .gameMarket {min-width:0;padding:6px 0;}
 .gameSelected .bookChart {display:block;}
 .slateHead .slateAll:last-child {font-size:21px;padding:6px 9px;}
-#parlayGames .slateChoices {width:100%;margin:8px 0 0;font-size:16px;min-height:44px;text-overflow:ellipsis;}
 .matchPlayers summary {font-weight:700;color:#ffda88;padding:12px 2px;cursor:pointer;}
 .matchPlayerList {max-height:45vh; overflow:auto; margin:6px 0;}
 .matchPlayer {display:flex; width:100%; align-items:center; justify-content:space-between; gap:8px; padding:10px 4px; text-align:left; background:none; color:#fff; border:0; border-bottom:1px solid #313139;min-height:46px;cursor:pointer;}
@@ -2893,16 +2891,6 @@ summary::-webkit-details-marker {
     font-size: 14px;
     min-height: 44px;
     padding-inline: 9px 26px;
-  }
-  #parlayGames .slateHead strong {
-    font-size: 19px;
-  }
-  #parlayGames .slateHead .slateAll[aria-pressed="true"] {
-    display: none;
-  }
-  #parlayGames .slateHead .slateAll[aria-pressed="false"] {
-    padding-inline: 7px;
-    font-size: 12px;
   }
   #parlayGames .slateHead {
     gap: 6px;
@@ -3940,3 +3928,5 @@ html:has(#miniSlip[open]) {overflow:hidden}
 }
 .simplePropGrid .propColumns > :nth-child(n+4),
 .simplePropGrid .propColumns .unavailableHit {display:none}
+
+.boardTools .boardBook {width:auto;max-width:38%;min-height:44px;margin:0;padding:5px;color:#f4cf87;font-size:13px}

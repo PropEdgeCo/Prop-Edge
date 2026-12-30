@@ -653,7 +653,7 @@ const marketBoard = (() => {
     const pos = builderRoster.role(q);
     const bio = node("span");
     bio.append(node("strong",q.playerName)," ",node("small",[teamInfo(q.team).code || q.team,
-      pos !== "Other" ? pos : "",q.book,q.alternate ? "Alt" : ""].filter(Boolean).join(" · ")));
+      pos !== "Other" ? pos : "",boardBook ? "" : q.book,q.alternate ? "Alt" : ""].filter(Boolean).join(" · ")));
     if (Object.hasOwn(photoYears,q.player)) name.append(portrait(q.player,q.playerName));
     name.append(bio);
     name.setAttribute("aria-label","Research "+bio.textContent);
@@ -740,6 +740,7 @@ const marketBoard = (() => {
     return row;
   }
 
+  let boardBook = "";
   function draw(game, offers) {
     const root = $("marketBoard");
     const panel = $("builderLab");
@@ -795,23 +796,27 @@ const marketBoard = (() => {
     filters.className="boardFilters";
     filters.open=!!s.options;
     filters.ontoggle=()=>{if(filters.isConnected)s.options=filters.open;};
-    const book=node("select",null,"search");
+    const book=node("select",null,"search boardBook");
     book.setAttribute("aria-label","Filter sportsbook");
     book.add(new Option("All books",""));
-    for (const label of [...new Set(live.map(q=>q.book))].sort()) book.add(new Option(label,label));
-    if (s.book && ![...book.options].some(o=>o.value===s.book)) book.add(new Option(s.book,s.book));
-    book.value=s.book||"";
-    book.onchange=()=>{s.book=book.value;drawBooks(panel,liveBooks());};
-    filters.append(book,builderRoster.controls(league,s,()=>drawBooks(panel,liveBooks())));
-    if (s.book||s.unit||s.position) filters.firstChild.textContent="Filters •";
-    tools.append(menu,filters,toggle);
+    for (const label of new Set(["FanDuel","DraftKings", ...live.map(q=>q.book).sort(), boardBook].filter(Boolean)))
+      book.add(new Option(label,label));
+    book.value=boardBook;
+    book.onchange=()=>{
+      boardBook=book.value;
+      drawBooks(panel,liveBooks());
+      root.querySelector(".boardBook").focus({preventScroll:true});
+    };
+    filters.append(builderRoster.controls(league,s,()=>drawBooks(panel,liveBooks())));
+    if (s.unit||s.position) filters.firstChild.textContent="Filters •";
+    tools.append(book,menu,filters,toggle);
     const unit = builderRoster.category(key,league);
     root.append(tools);
     const list=node("div",null,"boardRows");
     root.append(list);
     const grouped = new Map();
     for (const q of live) {
-      if (q.market!==key || (s.team && s.team!==q.team) || (s.book && s.book!==q.book) ||
+      if (q.market!==key || (s.team && s.team!==q.team) || (boardBook && boardBook!==q.book) ||
           !builderRoster.group(meta(game,q),league,s)) continue;
       const id = groupKey(q);
       if (!grouped.has(id)) grouped.set(id,[]);
@@ -858,7 +863,7 @@ const marketBoard = (() => {
     if (!rows.length || (notice && !pending)) {
       const msg = node("p",pending ? "Checking prices…" : notice ||
         (ids.length>8 ? "No matching lines in this group." :
-        "No current "+marketLabel(key).toLowerCase()+" lines"+(s.book||s.unit||s.team||s.position?" with these filters.":".")),"muted");
+        "No current "+marketLabel(key).toLowerCase()+" lines"+(boardBook||s.unit||s.team||s.position?" with these filters.":".")),"muted");
       msg.setAttribute("role","status");
       list.append(msg);
     }

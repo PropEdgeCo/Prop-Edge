@@ -253,6 +253,30 @@ const researchShare = (() => {
       byId("transferBook").focus({preventScroll:true});
     }
   }
+  function reviewCheckedPicks(before) {
+    const offers = liveBooks();
+    let confirmed = 0, choices = 0;
+    legs = before.map(p => {
+      const available = sameBookOffers(p, offers);
+      const matches = available.filter(q =>
+        matchesRecheckedQuote(p, q) && Date.now()-Date.parse(q.updatedAt) < 300000);
+      const duplicate = before.some(other => other !== p && !pregameClosed(other) &&
+        other.matchup === p.matchup && other.playerId === p.playerId && other.market === p.market);
+      if (matches.length === 1 && !duplicate) {
+        confirmed++;
+        return {...p,...bookedLeg(matches[0]),name:p.name,mean:p.mean};
+      }
+      recheckedPicks.add(p);
+      if (available.length) choices++;
+      return p;
+    });
+    renderLegs();
+    byId("copyStatus").textContent = confirmed + " of " + legs.length +
+      " exact prices confirmed." + (choices
+        ? " Choose current lines for " + choices + (choices === 1 ? " pick." : " picks.")
+        : confirmed < legs.length ? " No current replacements found for the remaining picks." : "");
+    focusBookChoice();
+  }
   const recheck = byId("refreshFD");
   recheck.onclick = async () => {
     const book = recheckBook();
@@ -263,28 +287,7 @@ const researchShare = (() => {
     try {
       await loadBooks(true);
       if (legs.length !== before.length || before.some((p,i)=>legs[i] !== p)) return;
-      const offers = liveBooks();
-      let confirmed = 0, choices = 0;
-      legs = before.map(p => {
-        const available = sameBookOffers(p, offers);
-        const matches = available.filter(q =>
-          matchesRecheckedQuote(p, q) && Date.now()-Date.parse(q.updatedAt) < 300000);
-        const duplicate = before.some(other => other !== p && !pregameClosed(other) &&
-          other.matchup === p.matchup && other.playerId === p.playerId && other.market === p.market);
-        if (matches.length === 1 && !duplicate) {
-          confirmed++;
-          return {...p,...bookedLeg(matches[0]),name:p.name,mean:p.mean};
-        }
-        recheckedPicks.add(p);
-        if (available.length) choices++;
-        return p;
-      });
-      renderLegs();
-      byId("copyStatus").textContent = confirmed + " of " + legs.length +
-        " exact prices confirmed." + (choices
-          ? " Choose current lines for " + choices + (choices === 1 ? " pick." : " picks.")
-          : confirmed < legs.length ? " No current replacements found for the remaining picks." : "");
-      focusBookChoice();
+      reviewCheckedPicks(before);
     } catch {
       byId("copyStatus").textContent = "Refresh unavailable. Review your picks.";
     } finally {
@@ -347,39 +350,54 @@ const researchShare = (() => {
     return picks[0].book + " " + link + " unavailable · " +
       (issues.join(" • ") || "Check for repeated picks or conflicting selection IDs.");
   }
-  async function transfer(picks, whole = false) {
+  async function transfer(picks, whole = false, refresh = false) {
     const { modal, body } = dialog("Sportsbook transfer");
     body.setAttribute("role", "status");
     body.textContent = "Checking exact picks…";
     const unchanged = () => whole
       ? picks.length === legs.length && picks.every((p,i) => p === legs[i])
       : picks.every(p => legs.includes(p));
-    // A new quote timestamp requires a new provider check. Never extend an old URL.
+    const reviewChanges = () => {
+      if (!whole || !unchanged()) return false;
+      modal.close();
+      if (!byId("parlay").classList.contains("reviewMode")) byId("reviewPicks").click();
+      reviewCheckedPicks(picks);
+      return true;
+    };
+    // The Worker checks current identity, price and freshness before generating
+    // a link. Only reload when a quote needs refresh or the user asks to retry.
     const recover = (message) => {
       if (!modal.open) return;
       body.textContent = message;
-      if (!unchanged() || !requestRows(picks,true)) return;
-      const retry = action("Recheck " + picks[0].book + " lines", () => {
-        if (!unchanged() || !requestRows(picks,true)) {
-          body.textContent = "Selections changed or unavailable. Review your slip.";
-          return;
-        }
-        modal.close();
-        transfer(picks,whole);
-      }, "btn secondary");
-      body.append(retry);
+      if (!unchanged()) return;
+      const book = picks[0].book;
+      if (requestRows(picks,true)) {
+        body.append(action("Recheck " + book + " lines", () => {
+          if (!unchanged()) return;
+          if (requestRows(picks,true)) {
+            modal.close();
+            transfer(picks,whole,true);
+          } else {
+            body.textContent = "Selections changed or unavailable. Review your slip.";
+            if (whole) body.append(action("Review current lines",reviewChanges,"btn secondary"));
+          }
+        }, "btn secondary"));
+      } else if (whole) {
+        body.append(action("Review current lines",reviewChanges,"btn secondary"));
+      }
     };
-    // The Worker may have a newer timestamp even on a still-current offer.
-    if ((propLine.enabled || !requestRows(picks)) && requestRows(picks, true)) {
+    const checked = refresh || (!requestRows(picks) && requestRows(picks,true));
+    if (checked) {
       body.textContent = "Refreshing the selected lines…";
       await loadBooks(true).catch(() => null);
       if (!modal.open) return;
     }
     const rows = requestRows(picks);
     if (!rows || !unchanged()) {
-      if (unchanged() && requestRows(picks, true))
+      if (unchanged() && requestRows(picks,true))
         recover("Waiting for fresh prices. Recheck after the next update.");
-      else body.textContent = "Slip or prices changed. Review each pick before trying again.";
+      else if (!(checked && reviewChanges()))
+        recover("Slip or prices changed. Review each pick before trying again.");
       return;
     }
     const deadline = Math.min(...rows.map(r=>Math.min(Date.parse(r[3]),Date.parse(r[10])+300000)));
@@ -396,6 +414,12 @@ const researchShare = (() => {
         redirect: "error",
         signal: AbortSignal.timeout(7500),
       });
+      if (response.status === 409 || response.status === 429) {
+        recover(response.status === 429
+          ? "Too many requests. Try again in a minute."
+          : "The sportsbook could not confirm this slip. Recheck the current lines.");
+        return;
+      }
       if (!response.ok) throw Error();
       const { link } = await response.json();
       if (!modal.open) return;

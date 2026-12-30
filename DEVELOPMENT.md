@@ -538,3 +538,9 @@ The [phase verification](docs/verification/data-overhaul.md) records a published
 Recheck matches the saved player, market, sportsbook and verified fixture. It restores an exact current offer, or opens a same-book picker and keeps the original selection until the user accepts a change. Closed, ambiguous and unavailable offers remain blocked. FanDuel and DraftKings transfer validation stays in place.
 
 The slip keeps its primary action visible and groups secondary sharing and detailed warnings. Simple player research shows the line and last five games. Advanced mode and the chart still expose longer windows. The release uses Pages assets v72 and requires no Worker deployment. See `tests/propline.spec.js` and `tests/beta3.spec.js` for the recheck and research-mode fixtures. Physical sportsbook app handoff remains unverified for this change.
+
+## Live parlay recovery
+
+The published v72 iPhone WebKit journey added two NBA FanDuel legs across Pelicans–Pistons and Wizards–Raptors and received a validated link response. The live desktop journey also added an NFL DraftKings pick. The v73 candidate generated two-game links for FanDuel and DraftKings against the production Worker. The candidate FanDuel journey made 18 price reads, compared with 29 on the sampled v72 journey. The observations used naturally changing quotes. Native sportsbook app prefill requires a physical device.
+
+The game picker now uses matchup cards. The sportsbook filter stays visible and follows the user across games. An exact fresh slip goes straight to the Worker for validation. A recheck after a declined transfer opens the same-book line choices if the quote changed. Nothing replaces a pick without approval. See the handoff and market board browser fixtures. Pages assets move to v73 after approval. No Worker deployment is required.

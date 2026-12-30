@@ -107,6 +107,16 @@ for (const league of ["NBA", "NFL"]) {
     await expect(over).toHaveCount(1);
     await expect(over).toContainText(String(main.line));
     await checkWidths(page);
+    const sportsbook = board.getByLabel("Filter sportsbook");
+    await expect(sportsbook).toBeVisible();
+    await sportsbook.selectOption("DraftKings");
+    await expect(over).toHaveCount(0);
+    await page.getByRole("button",{name:"Back to games"}).click();
+    await expect(page.locator(".slateGame").first()).toBeVisible();
+    await page.locator(".slateGame").filter({hasText:league==="NBA"?"Lakers":"Bills"})
+      .filter({hasText:league==="NBA"?"Bulls":"Bears"}).first().click();
+    await expect(sportsbook).toHaveValue("DraftKings");
+    await sportsbook.selectOption("All books");
     await over.click();
     const expected = {
       playerId: league + "-" + main.player,

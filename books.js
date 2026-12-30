@@ -1232,12 +1232,6 @@ function drawSchedule() {
   }
   day.value = slateDate;
   day.onchange = () => selectMatch(null, day.value);
-  const all = action(
-    "All games",
-    () => selectMatch(null, day.value),
-    "slateAll",
-  );
-  all.setAttribute("aria-pressed", String(!chosenGame));
   const reload = action(
     "↻",
     async () => {
@@ -1247,7 +1241,7 @@ function drawSchedule() {
     "slateAll",
   );
   reload.setAttribute("aria-label", "Refresh published lines");
-  head.append(node("strong", sport), day, all, reload);
+  head.append(day, reload);
   const list = node("div", null, "slateList");
   root.replaceChildren(head, list);
   if (!days.length) {
@@ -1261,35 +1255,6 @@ function drawSchedule() {
     return;
   }
   const slate = games.filter((g) => g.date === slateDate);
-  const choices = node("select", null, "search slateChoices");
-  choices.setAttribute("aria-label", "Choose any game on " + slateDate);
-  choices.add(
-    new Option(
-      "All " +
-        slate.length +
-        (slate.length === 1 ? " game · " : " games · ") +
-        slate.filter(priced).length +
-        " with lines",
-      "",
-    ),
-  );
-  for (const [i, g] of slate.entries()) {
-    const opt = new Option(
-      (teamNames[g.away] || g.away) +
-        " @ " +
-        (teamNames[g.home] || g.home) + " · " + gameTime(g) +
-        (priced(g) ? " · Props" : ""),
-      String(i),
-    );
-    choices.add(opt);
-    if (chosenGame && matchGame(chosenGame, g)) choices.value = String(i);
-  }
-  choices.onchange = () =>
-    selectMatch(
-      choices.value === "" ? null : slate[Number(choices.value)],
-      slateDate,
-    );
-  list.before(choices);
   const shown = activeOffers.filter((q) =>
     chosenGame
       ? matchGame(quoteEvent(q), chosenGame)
@@ -1340,8 +1305,7 @@ function drawSchedule() {
       );
   }
   list.after(status);
-  const visible = slate;
-  for (const g of visible) {
+  for (const g of slate) {
     const card = action(
       "",
       () => selectMatch(chosenGame && matchGame(chosenGame, g) ? null : g, g.date),

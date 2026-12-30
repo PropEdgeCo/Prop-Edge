@@ -666,7 +666,7 @@ function resetHandoff() {
   $("fdText").value = "";
   $("copyStatus").textContent = "";
   researchShare.update();
-  const ready = currentHandoff();
+  const ready = $("transferBook").hidden && currentHandoff();
   if (ready) {
     const expiry = Math.min(...legs.map((p) => Date.parse(p.expiresAt)));
     handoffExpiry = setTimeout(
