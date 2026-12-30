@@ -939,6 +939,28 @@ function pickDestination(p) {
   if(exact.length === 1 && p.matchup === eventLabel(quoteEvent(exact[0])) && Date.parse(exact[0].updatedAt)<=Date.now()) return exact[0].destination;
   return null;
 }
+function sameBookOffers(p, offers = liveBooks()) {
+  if (!p.bookId || !p.matchup || pregameClosed(p) || legReport(p)?.status === "Out")
+    return [];
+  const matches = offers.filter(q => {
+    if (q.bookId !== p.bookId || q.market !== p.market ||
+        (q.league || "NFL") + "-" + q.player !== p.playerId) return false;
+    const event = quoteEvent(q);
+    if (!event || eventLabel(event) !== p.matchup) return false;
+    const before = Date.parse(p.providerStart);
+    const after = Date.parse(q.providerStart || event.startsAt);
+    return !Number.isFinite(before) || Math.abs(before - after) <= 900000;
+  });
+  return new Set(matches.map(q => q.event)).size === 1 ? matches : [];
+}
+
+function matchesRecheckedQuote(p, q) {
+  return samePick({
+    ...p, event: q.event, book: q.book, providerStart: q.providerStart,
+  }, q);
+}
+
+const openPickEditors = new WeakSet();
 function reviewActions(info, p, index) {
   researchShare.individual(info,p);
   const destination = pickDestination(p);
@@ -974,14 +996,13 @@ function reviewActions(info, p, index) {
   }
   // A price-only change can be accepted without rebuilding a researched pick.
   // Different selections and thresholds still require the full editor.
-  const updates = liveBooks().filter(
-    (q) =>
-      p.bookId &&
-      p.bookId === q.bookId &&
-      q.price !== p.price &&
-      samePick({ ...p, price: q.price }, q),
+  const offers = liveBooks(), bookOffers = sameBookOffers(p, offers);
+  const rechecked = researchShare.usingBookReview(p);
+  const duplicate = q => legs.some(other => other !== p && legMatch(other, q));
+  const updates = bookOffers.filter(q =>
+    q.price !== p.price && matchesRecheckedQuote({...p, price:q.price}, q),
   );
-  if (updates.length === 1 && legStatus(p) === "Price changed · review") {
+  if (updates.length === 1 && (rechecked || legStatus(p) === "Price changed · review")) {
     const q = updates[0],
       offeredPrice = q.price;
     const accept = action(
@@ -990,26 +1011,38 @@ function reviewActions(info, p, index) {
         if (
           legs[index] !== p ||
           q.price !== offeredPrice ||
-          !liveBooks().includes(q) ||
-          legStatus(p) !== "Price changed · review" ||
-          !samePick({ ...p, price: q.price }, q)
+          !sameBookOffers(p).includes(q) ||
+          duplicate(q) ||
+          !matchesRecheckedQuote({ ...p, price: q.price }, q)
         ) {
           renderLegs();
           return;
         }
         legs[index] = { ...p, ...bookedLeg(q), name: p.name, mean: p.mean };
         renderLegs();
+        if (rechecked) researchShare.focusBookChoice();
       },
       "jump acceptPrice",
     );
     info.append(accept);
   }
-  const alternatives = liveBooks().filter(
-    (q) => legMatch(p, q) && (!samePick(p, q) || legStatus(p)),
-  );
+  const status = legStatus(p);
+  const alternatives = (rechecked
+    ? bookOffers
+    : [...new Set([...offers.filter(q => legMatch(p, q)), ...bookOffers])])
+    .filter(q => !samePick(p, q) || status)
+    .sort((a,b) => Number(b.side === p.side) - Number(a.side === p.side) ||
+      Math.abs(a.line - p.line) - Math.abs(b.line - p.line));
   if (!alternatives.length) return;
-  const edit = disclosure("Edit pick");
+  const edit = disclosure(rechecked ? "Choose " + p.book + " line" : "Edit pick");
   edit.className = "editPick";
+  edit.open = openPickEditors.has(p);
+  if (rechecked) edit.dataset.bookReview = "";
+  edit.ontoggle = () => {
+    if (!edit.isConnected) return;
+    if (edit.open) openPickEditors.add(p);
+    else openPickEditors.delete(p);
+  };
   const select = node("select", null, "search");
   select.setAttribute("aria-label", "New offer for " + p.name);
   select.add(new Option("Choose posted line", ""));
@@ -1018,7 +1051,11 @@ function reviewActions(info, p, index) {
     group.label = alternate ? "Alternate lines" : "Main lines";
     alternatives.forEach((q, i) => {
       if (!!q.alternate === alternate)
-        group.append(new Option(quoteLabel(q), String(i)));
+        group.append(new Option(pickLabel(q) + " · " + priceText(q.price) +
+          (rechecked ? "" : " · " + q.book) +
+          (rechecked && !q.canLink && q.destination?.kind !== "selection" ? " · No link" : "") +
+          (q.source === "PropLine" && Date.now()-Date.parse(q.updatedAt)>=300000 ? " · Delayed" : ""),
+          String(i)));
     });
     if (group.children.length) select.append(group);
   }
@@ -1027,14 +1064,21 @@ function reviewActions(info, p, index) {
     "Replace pick",
     () => {
       const q = alternatives[select.value];
-      if (!q || !liveBooks().includes(q) || legs[index] !== p) {
+      if (!q || legs[index] !== p ||
+          (rechecked ? !sameBookOffers(p).includes(q) : !liveBooks().includes(q))) {
         refreshBooks();
+        $("copyStatus").textContent = "That line changed. Choose a current offer.";
+        return;
+      }
+      if (duplicate(q)) {
+        $("copyStatus").textContent = "This player and market are already in your slip.";
         return;
       }
       // A replacement has a different threshold or side. Do not carry over historical counts.
       legs[index] = bookedLeg(q);
       renderLegs();
       $("copyStatus").textContent = "Updated · " + quoteLabel(q);
+      if (rechecked) researchShare.focusBookChoice();
     },
     "btn",
   );
@@ -1042,7 +1086,7 @@ function reviewActions(info, p, index) {
   select.onchange = () => {
     const q = alternatives[select.value];
     apply.disabled = !q;
-    preview.textContent = q
+    preview.textContent = q && !rechecked
       ? quoteLabel(q) + " · " + new Date(q.updatedAt).toLocaleTimeString()
       : "";
   };

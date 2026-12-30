@@ -532,3 +532,9 @@ Independent spot check against the NFL's 2024 Arizona–Buffalo Week 1 gamebook 
 ## Data overhaul #73, quote identity and forward research
 
 The [phase verification](docs/verification/data-overhaul.md) records a published-endpoint coverage sample, the limits of alternative-provider checks, exact variant preservation and the prospective projection cohort. Main, alternate and milestone prices remain distinct on the player screen. The offline forecast audit checks 1,292 NFL and 7,876 NBA graded outcomes. Existing forecasts and release gates stay in place. Pages v71 follows approval. No Worker rollout is required.
+
+## Same-book recheck and simpler research
+
+Recheck matches the saved player, market, sportsbook and verified fixture. It restores an exact current offer, or opens a same-book picker and keeps the original selection until the user accepts a change. Closed, ambiguous and unavailable offers remain blocked. FanDuel and DraftKings transfer validation stays in place.
+
+The slip keeps its primary action visible and groups secondary sharing and detailed warnings. Simple player research shows the line and last five games. Advanced mode and the chart still expose longer windows. The release uses Pages assets v72 and requires no Worker deployment. See `tests/propline.spec.js` and `tests/beta3.spec.js` for the recheck and research-mode fixtures. Physical sportsbook app handoff remains unverified for this change.

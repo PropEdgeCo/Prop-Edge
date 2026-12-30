@@ -239,6 +239,20 @@ const researchShare = (() => {
     const id = legs[0]?.bookId;
     return legs.every(p=>p.bookId===id) && shareBooks.get(id);
   }
+  const recheckedPicks = new WeakSet();
+  const usingBookReview = pick => recheckedPicks.has(pick);
+  function focusBookChoice() {
+    const editor = byId("legs").querySelector(".editPick[data-book-review]");
+    if (editor) {
+      editor.open = true;
+      const target = editor.parentElement.querySelector(".acceptPrice") ||
+        editor.querySelector("summary");
+      target.scrollIntoView({block:"center"});
+      target.focus({preventScroll:true});
+    } else if (!byId("transferBook").hidden) {
+      byId("transferBook").focus({preventScroll:true});
+    }
+  }
   const recheck = byId("refreshFD");
   recheck.onclick = async () => {
     const book = recheckBook();
@@ -250,20 +264,27 @@ const researchShare = (() => {
       await loadBooks(true);
       if (legs.length !== before.length || before.some((p,i)=>legs[i] !== p)) return;
       const offers = liveBooks();
-      let confirmed = 0;
+      let confirmed = 0, choices = 0;
       legs = before.map(p => {
-        if (pregameClosed(p) || legReport(p)?.status === "Out") return p;
-        const matches = offers.filter(q=>q.bookId === p.bookId && samePick(p,q) &&
-          eventLabel(quoteEvent(q)) === p.matchup &&
-          Date.parse(q.updatedAt) <= Date.now() && Date.now()-Date.parse(q.updatedAt) < 300000);
-        if (matches.length !== 1) return p;
-        confirmed++;
-        return {...p,...bookedLeg(matches[0]),name:p.name,mean:p.mean};
+        const available = sameBookOffers(p, offers);
+        const matches = available.filter(q =>
+          matchesRecheckedQuote(p, q) && Date.now()-Date.parse(q.updatedAt) < 300000);
+        const duplicate = before.some(other => other !== p && !pregameClosed(other) &&
+          other.matchup === p.matchup && other.playerId === p.playerId && other.market === p.market);
+        if (matches.length === 1 && !duplicate) {
+          confirmed++;
+          return {...p,...bookedLeg(matches[0]),name:p.name,mean:p.mean};
+        }
+        recheckedPicks.add(p);
+        if (available.length) choices++;
+        return p;
       });
       renderLegs();
       byId("copyStatus").textContent = confirmed + " of " + legs.length +
-        " exact prices confirmed. All picks kept.";
-      if (!byId("transferBook").hidden) byId("transferBook").focus({preventScroll:true});
+        " exact prices confirmed." + (choices
+          ? " Choose current lines for " + choices + (choices === 1 ? " pick." : " picks.")
+          : confirmed < legs.length ? " No current replacements found for the remaining picks." : "");
+      focusBookChoice();
     } catch {
       byId("copyStatus").textContent = "Refresh unavailable. Review your picks.";
     } finally {
@@ -475,5 +496,5 @@ const researchShare = (() => {
   byId("copyResearch").onclick = () => share(false);
   addEventListener("DOMContentLoaded", preview);
   addEventListener("hashchange", preview);
-  return { individual, update, recheckBook, unavailableHint };
+  return { individual, update, recheckBook, usingBookReview, focusBookChoice, unavailableHint };
 })();
