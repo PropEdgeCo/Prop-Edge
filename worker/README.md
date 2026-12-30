@@ -67,3 +67,7 @@ Spread-only games use the existing league summary and no player-detail row. At m
 ### NBA player team matching
 
 The scheduled fixture must still match the date and both competing teams. In addition to the full team name, accept a franchise code plus its exact nickname from the directory. A bare NBA code or nickname also needs a unique matching external player ID and an exact normalized roster name. Reject conflicting components and IDs. Check the aggregate teamMismatch and abbreviatedTeam counts after rollout. Never infer a team from a suffix alone.
+
+## Link refusal diagnostics
+
+After an approved Worker deploy, use a short authenticated Workers live tail filtered to `Sportsbook link unavailable` during a normal slip request. The console records only a fixed reason or an upstream HTTP status. Persistent observability stays disabled. The public response remains a generic 409. A tail can distinguish a local exact-selection mismatch, cooldown, quota guard, upstream refusal, response identity mismatch or a quote change during the request. Record the reason and public status only. The diagnostic performs no extra provider requests.

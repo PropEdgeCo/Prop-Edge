@@ -538,3 +538,7 @@ The [phase verification](docs/verification/data-overhaul.md) records a published
 Recheck matches the saved player, market, sportsbook and verified fixture. It restores an exact current offer, or opens a same-book picker and keeps the original selection until the user accepts a change. Closed, ambiguous and unavailable offers remain blocked. FanDuel and DraftKings transfer validation stays in place.
 
 The slip keeps its primary action visible and groups secondary sharing and detailed warnings. Simple player research shows the line and last five games. Advanced mode and the chart still expose longer windows. The release uses Pages assets v72 and requires no Worker deployment. See `tests/propline.spec.js` and `tests/beta3.spec.js` for the recheck and research-mode fixtures. Physical sportsbook app handoff remains unverified for this change.
+
+## Sportsbook link refusal diagnostics
+
+Live Ravens–Bengals DraftKings requests returned the same HTTP 409 for one and two selections. The two-leg request matched two fresh publicly linkable quotes. Add allowlisted reasons to the Worker live tail so a future sample can distinguish storage and snapshot checks from a provider refusal. No public response, billing or provider request changes. The 29 Worker tests pass locally. The diagnostic requires a separately approved Worker rollout.
