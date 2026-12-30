@@ -685,13 +685,28 @@ function resetHandoff() {
   $("copyPicks").textContent = ready
     ? "Copy FanDuel link"
     : "Copy picks as text";
-  $("parlayHint").textContent = ready
+  const shareOptions = $("slipTools").querySelector(".slipShare");
+  const hideCopy = !ready && (!$("refreshFD").hidden || !$("transferBook").hidden);
+  const copy = $("copyPicks");
+  if (hideCopy && copy.parentElement !== shareOptions)
+    shareOptions.querySelector("summary").after(copy);
+  else if (!hideCopy && copy.parentElement === shareOptions)
+    $("slipTools").prepend(copy);
+  shareOptions.querySelector("summary").textContent = hideCopy ? "Share & copy" : "Share research";
+  const hint = ready
     ? "Experimental FanDuel link · App transfer unverified. Check every pick before placing a bet."
     : !$("transferBook").hidden
       ? "Check every pick at the book. App transfer unverified."
       : legs.length === 1 && pickDestination(legs[0])
       ? "Use the available FanDuel link or share your research."
       : researchShare.unavailableHint(legs);
+  const warning = $("parlayHint");
+  if (hint.split(" • ").length > 2) {
+    const open = warning.querySelector("details")?.open;
+    const details = disclosure("Why a link is unavailable", node("p", hint));
+    details.open = !!open;
+    warning.replaceChildren(details);
+  } else warning.textContent = hint;
 }
 $("makeParlay").onclick = () => prepareHandoff();
 async function prepareHandoff() {

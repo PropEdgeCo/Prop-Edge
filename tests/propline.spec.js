@@ -2,12 +2,13 @@ const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 test.use({ serviceWorkers: "block" });
 for (const league of ["NBA", "NFL"])
-  for (const entry of ["matchup","player","spread","recheck","draftkings",...(league === "NBA" ? ["pipeline"] : [])]) test(
-    league + (entry==="pipeline" ? " pilot keeps the board, research and slip on a consistent price snapshot" : entry==="draftkings" ? " DraftKings rechecks exact alternates" : entry==="recheck" ? " FanDuel rechecks expired exact picks without dropping closed games" : entry==="spread" ? " pregame spread across Home, Games and Parlay" : entry==="matchup" ? " matchup loads Worker prices and adds directly without player search" : " PropLine player to slip, comparison, baseline and outage"),
+  for (const entry of ["matchup","player","spread","recheck","draftkings","replace",...(league === "NBA" ? ["pipeline"] : [])]) test(
+    league + (entry==="replace" ? " recheck offers only same-book replacements for a withdrawn line" : entry==="pipeline" ? " pilot keeps the board, research and slip on a consistent price snapshot" : entry==="draftkings" ? " DraftKings rechecks exact alternates" : entry==="recheck" ? " FanDuel rechecks expired exact picks without dropping closed games" : entry==="spread" ? " pregame spread across Home, Games and Parlay" : entry==="matchup" ? " matchup loads Worker prices and adds directly without player search" : " PropLine player to slip, comparison, baseline and outage"),
     async ({ page }) => {
       const pilot = entry === "pipeline";
       const recheck = ["recheck","draftkings"].includes(entry);
-      const book = entry==="recheck" ? "FanDuel" : "DraftKings";
+      const replace = entry === "replace";
+      const book = entry==="recheck" || (replace && league==="NBA") ? "FanDuel" : "DraftKings";
       const spread = entry === "spread";
       if (spread) await page.clock.install();
       const nba = league === "NBA";
@@ -84,7 +85,7 @@ for (const league of ["NBA", "NFL"])
             offers: [false, true].map((alternate, i) => ({
               book,
               bookId:book.toLowerCase(),
-              canLink:recheck || pilot,
+              canLink:recheck || pilot || replace,
               side: "Over",
               price: -110,
               market,
@@ -93,6 +94,13 @@ for (const league of ["NBA", "NFL"])
               updatedAt: pilot ? sourceTime : new Date(Date.now() - 3000).toISOString(),
             })),
           };
+          if (replace)
+            detail.offers.push({
+              ...detail.offers[0],
+              book: book === "FanDuel" ? "DraftKings" : "FanDuel",
+              bookId: book === "FanDuel" ? "draftkings" : "fanduel",
+              line: 30.5,
+            });
           if (expanded)
             detail.offers.push(
               {
@@ -172,6 +180,37 @@ for (const league of ["NBA", "NFL"])
         ]]);
         return;
       }
+      if (replace) {
+        await page.click(".slip");
+        await page.evaluate(async ([path,book]) => {
+          await loadBooks(true,false,[path]);
+          const q = liveBooks().find(q => q.book===book && !q.alternate);
+          legs = [{...bookedLeg(q),event:"old-comparison-id",line:27.5,price:135,
+            expiresAt:new Date(Date.now()-1000).toISOString()}];
+          renderLegs();
+        },[league+"/"+player.id,book]);
+        await page.click("#reviewPicks");
+        await expect(page.locator("#copyPicks")).toBeHidden();
+        await page.click("#refreshFD");
+        await expect(page.locator("#copyStatus")).toContainText("Choose current lines for 1 pick");
+        const editor = page.locator("#legs .editPick");
+        await expect(editor).toHaveAttribute("open","");
+        await expect(editor.locator("summary")).toHaveText("Choose "+book+" line");
+        const prices = editor.locator("select");
+        expect(await prices.locator("option").allTextContents()).toEqual([
+          "Choose posted line","Over 20.5 · -110","Over 21.5 · -110",
+        ]);
+        expect(await page.evaluate(()=>legs.map(p=>[p.line,p.price,p.event]))).toEqual([
+          [27.5,135,"old-comparison-id"],
+        ]);
+        await prices.selectOption({label:"Over 21.5 · -110"});
+        await editor.getByRole("button",{name:"Replace pick"}).click();
+        expect(await page.evaluate(()=>legs.map(p=>[p.line,p.price,p.book,p.alternate]))).toEqual([
+          [21.5,-110,book,true],
+        ]);
+        await expect(page.locator("#transferBook")).toHaveText("Get "+book+" link · 1");
+        return;
+      }
       if (recheck) {
         let posts = 0;
         await page.route("**/v1/slip", r => {
@@ -183,6 +222,7 @@ for (const league of ["NBA", "NFL"])
           await loadBooks(true,false,[path]);
           const q = liveBooks().find(q=>q.alternate && q.bookId===id);
           const pick = bookedLeg(q);
+          pick.event = "old-comparison-id";
           pick.expiresAt = new Date(Date.now()-1000).toISOString();
           const closed = {...pick, event:"previous",providerStart:new Date(Date.now()-60000).toISOString()};
           legs=[pick,closed];
@@ -225,6 +265,7 @@ for (const league of ["NBA", "NFL"])
           [21.5,-110,true,false],[21.5,-110,true,true]
         ]);
         expect(posts).toBe(0);
+        expect(await page.evaluate(()=>legs[0].event)).not.toBe("old-comparison-id");
         await page.evaluate(()=>{
           legs.pop();
           legs[0].expiresAt=new Date(Date.now()-1000).toISOString();

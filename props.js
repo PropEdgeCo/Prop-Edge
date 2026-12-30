@@ -240,9 +240,11 @@ function modeControl(root) {
   const select = node("select", null, "search");
   for (const item of ["Simple", "Advanced"]) select.add(new Option(item, item));
   select.value = researchMode;
+  root.classList.toggle("simplePropGrid", researchMode === "Simple");
   select.onchange = () => {
     researchMode = select.value;
     persist("mode", [researchMode]);
+    root.classList.toggle("simplePropGrid", researchMode === "Simple");
     for (const panel of root.querySelectorAll(
       ".workload,.edgeBreakdown,.historyTest",
     ))
@@ -485,7 +487,10 @@ function renderMarkets(profile, root) {
         }
         if(Number.isFinite(estimate.estimate))
           name.append(node("small", "PE Projection "+lineModel.fmt(estimate.estimate),"accent"));
-        if (quote) name.append(node("small", "PE EHR " + (lineModel.hit(estimate, quote) || "—")));
+        if (quote) {
+          const hit = lineModel.hit(estimate, quote);
+          name.append(node("small", "PE EHR " + (hit || "—"), hit ? "" : "unavailableHit"));
+        }
         if (!quote) name.append(node("small", "Avg · no line"));
         else if (
           [5, 10, 15].some(

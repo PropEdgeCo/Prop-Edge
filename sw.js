@@ -1,4 +1,4 @@
-const CACHE = "prop-edge-v71";
+const CACHE = "prop-edge-v72";
 self.addEventListener("install", (e) => {
   self.skipWaiting();
   e.waitUntil(
@@ -10,7 +10,7 @@ self.addEventListener("install", (e) => {
           "./index.html",
           "./research.js?v=58",
           "./arena.js?v=58",
-          "./arena.css?v=69",
+          "./arena.css?v=72",
           "./assets/teko.ttf",
           "./assets/manrope.ttf",
           "./assets/barlow-bold.ttf",
@@ -19,17 +19,17 @@ self.addEventListener("install", (e) => {
           "./directory.js?v=69",
           "./snapshots.js?v=58",
           "./line-model.js?v=67",
-          "./props.js?v=71",
+          "./props.js?v=72",
           "./book-links.js?v=26",
           "./builder.js?v=70",
           "./propline.js?v=70",
-          "./books.js?v=71",
+          "./books.js?v=72",
           "./availability.js?v=66",
           "./slip-research.js?v=59",
           "./ehr.js?v=66",
-          "./share.js?v=67",
+          "./share.js?v=72",
           "./touchdowns.js?v=50",
-          "./desk.js?v=71",
+          "./desk.js?v=72",
           "./app.js?v=67",
           "./manifest.webmanifest",
           "./assets/prop-192.png",

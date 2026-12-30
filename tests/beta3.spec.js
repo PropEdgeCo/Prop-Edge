@@ -50,7 +50,11 @@ test("mode preference preserves window, line and manual disclosures", async ({
   await page.locator(".ranges").getByText("L10").click();
   const mode = page.getByLabel("Research mode");
   await expect(mode).toHaveValue("Simple");
+  const columns = page.locator(".groupLabel").filter({visible:true}).first();
+  await expect(columns.getByText("L5",{exact:true})).toBeVisible();
+  await expect(columns.getByText("L15",{exact:true})).toBeHidden();
   await mode.selectOption("Advanced");
+  await expect(columns.getByText("L15",{exact:true})).toBeVisible();
   await expect(page.locator(".workload")).toHaveAttribute("open", "");
   await expect(page.locator(".workload")).toContainText("Previous");
   await expect(page.locator(".ranges [aria-pressed=true]")).toHaveText("L10");

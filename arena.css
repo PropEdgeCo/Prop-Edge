@@ -3928,3 +3928,15 @@ html:has(#miniSlip[open]) {overflow:hidden}
 .chartActions .returnToBuilder {margin:0;min-height:44px}
 .chartActions .chartPick {min-height:44px;text-align:left;white-space:normal}
 .chartActions small {flex-basis:100%}
+
+#slipTools #parlayHint {flex-basis:100%}
+#parlayHint details {margin:0;padding:0}
+#parlayHint summary {display:list-item;min-height:44px;align-content:center;cursor:pointer}
+#parlayHint details p {margin:0 0 4px}
+#slipTools .slipShare button {max-width:100%}
+
+#profileBody.simplePropGrid .propColumns {
+  grid-template-columns: minmax(0, 1fr) minmax(46px, 20%) minmax(34px, 18%);
+}
+.simplePropGrid .propColumns > :nth-child(n+4),
+.simplePropGrid .propColumns .unavailableHit {display:none}
