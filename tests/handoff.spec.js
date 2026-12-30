@@ -449,12 +449,24 @@ for (const [id,book] of [["draftkings","DraftKings"],["fanduel","FanDuel"]])
       };
     });
     await button.click();
-    await expect(modal).toContainText("could not confirm this slip");
+    await expect(modal).toContainText("Couldn’t create a "+book+" link.");
+    await expect(modal.getByRole("button",{name:"Copy picks as text"})).toBeVisible();
     await modal.getByRole("button",{name:"Recheck "+book+" lines"}).click();
     await expect(page.locator("#legs .editPick summary")).toHaveText("Choose "+book+" line");
     await expect(page.locator("#legs .editPick")).toHaveAttribute("open","");
     expect(await page.evaluate(()=>legs[0].line)).toBe(23.5);
     expect(requests).toHaveLength(2);
+    const editor = page.locator("#legs .editPick");
+    await editor.locator("select").selectOption({label:"Over 21.5 · -110"});
+    await editor.getByRole("button",{name:"Replace pick"}).click();
+    await button.click();
+    await modal.getByRole("button",{name:"Recheck "+book+" lines"}).click();
+    await expect(modal).toContainText("Couldn’t create a "+book+" link.");
+    await expect(modal.getByRole("button",{name:"Recheck "+book+" lines"})).toHaveCount(0);
+    await modal.getByRole("button",{name:"Copy picks as text"}).click();
+    await expect(page.locator("#copyStatus")).toContainText("Picks copied");
+    expect(await page.evaluate(()=>window.copied)).toContain("Over 21.5");
+    expect(requests).toHaveLength(4);
   });
 
 test("DraftKings identifies missing identifiers and rejects a homepage response", async ({page}) => {

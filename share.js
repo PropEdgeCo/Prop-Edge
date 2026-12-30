@@ -366,12 +366,13 @@ const researchShare = (() => {
     };
     // The Worker checks current identity, price and freshness before generating
     // a link. Only reload when a quote needs refresh or the user asks to retry.
-    const recover = (message) => {
+    const recover = (message, retry = true) => {
       if (!modal.open) return;
       body.textContent = message;
       if (!unchanged()) return;
       const book = picks[0].book;
-      if (requestRows(picks,true)) {
+      const available = requestRows(picks,true);
+      if (available && retry) {
         body.append(action("Recheck " + book + " lines", () => {
           if (!unchanged()) return;
           if (requestRows(picks,true)) {
@@ -382,9 +383,13 @@ const researchShare = (() => {
             if (whole) body.append(action("Review current lines",reviewChanges,"btn secondary"));
           }
         }, "btn secondary"));
-      } else if (whole) {
+      } else if (!available && whole) {
         body.append(action("Review current lines",reviewChanges,"btn secondary"));
       }
+      if (whole) body.append(action("Copy picks as text", () => {
+        modal.close();
+        if (unchanged()) byId("copyPicks").click();
+      }, "btn secondary"));
     };
     const checked = refresh || (!requestRows(picks) && requestRows(picks,true));
     if (checked) {
@@ -417,7 +422,7 @@ const researchShare = (() => {
       if (response.status === 409 || response.status === 429) {
         recover(response.status === 429
           ? "Too many requests. Try again in a minute."
-          : "The sportsbook could not confirm this slip. Recheck the current lines.");
+          : "Couldn’t create a " + picks[0].book + " link.", !refresh);
         return;
       }
       if (!response.ok) throw Error();
