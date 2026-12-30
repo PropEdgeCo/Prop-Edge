@@ -366,6 +366,10 @@ test("FanDuel uses the source kickoff and copies only the unchanged whole slip",
   await modal.getByText("Recheck FanDuel lines").click();
   await expect(modal).toContainText("unavailable");
   await expect(modal.locator("a")).toHaveCount(0);
+  await modal.getByRole("button",{name:"Review current lines"}).click();
+  await expect(page.locator("#legs .editPick")).toHaveAttribute("open","");
+  await expect(page.locator("#legs .acceptPrice")).toContainText("-109");
+  expect(await page.evaluate(()=>legs[0].price)).toBe(-110);
 });
 
 for (const [id,book] of [["draftkings","DraftKings"],["fanduel","FanDuel"]])
@@ -373,10 +377,11 @@ for (const [id,book] of [["draftkings","DraftKings"],["fanduel","FanDuel"]])
     await page.goto("/");
     await page.click(".slip");
     const url="https://sportsbook."+id+".com/example?opaque=fixture%2B1";
-    let requests=[];
+    let requests=[], rejectSlip=false;
     await page.route("**/v1/slip",r=>{
       requests.push(r.request().postDataJSON());
-      return r.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{link:url}});
+      return r.fulfill({headers:{"Access-Control-Allow-Origin":"*"},status:rejectSlip?409:200,
+        json:rejectSlip?{error:"unavailable"}:{link:url}});
     });
     await page.evaluate(async ({id,book})=>{
       await loadBooks();
@@ -434,6 +439,34 @@ for (const [id,book] of [["draftkings","DraftKings"],["fanduel","FanDuel"]])
     await expect(button).toBeHidden();
     await expect(page.locator("#parlayHint")).toContainText(book);
     expect(requests).toHaveLength(1);
+    rejectSlip=true;
+    await page.evaluate(()=>{
+      bookEvent.additional[0].offers[0].line=24.5;
+      renderLegs();
+      loadBooks=async()=>{
+        bookEvent.offers[0]={...bookEvent.offers[0],line:21.5,updatedAt:new Date().toISOString()};
+        return bookEvent;
+      };
+    });
+    await button.click();
+    await expect(modal).toContainText("Couldn’t create a "+book+" link.");
+    await expect(modal.getByRole("button",{name:"Copy picks as text"})).toBeVisible();
+    await modal.getByRole("button",{name:"Recheck "+book+" lines"}).click();
+    await expect(page.locator("#legs .editPick summary")).toHaveText("Choose "+book+" line");
+    await expect(page.locator("#legs .editPick")).toHaveAttribute("open","");
+    expect(await page.evaluate(()=>legs[0].line)).toBe(23.5);
+    expect(requests).toHaveLength(2);
+    const editor = page.locator("#legs .editPick");
+    await editor.locator("select").selectOption({label:"Over 21.5 · -110"});
+    await editor.getByRole("button",{name:"Replace pick"}).click();
+    await button.click();
+    await modal.getByRole("button",{name:"Recheck "+book+" lines"}).click();
+    await expect(modal).toContainText("Couldn’t create a "+book+" link.");
+    await expect(modal.getByRole("button",{name:"Recheck "+book+" lines"})).toHaveCount(0);
+    await modal.getByRole("button",{name:"Copy picks as text"}).click();
+    await expect(page.locator("#copyStatus")).toContainText("Picks copied");
+    expect(await page.evaluate(()=>window.copied)).toContain("Over 21.5");
+    expect(requests).toHaveLength(4);
   });
 
 test("DraftKings identifies missing identifiers and rejects a homepage response", async ({page}) => {
