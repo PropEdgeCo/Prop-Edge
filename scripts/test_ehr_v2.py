@@ -17,6 +17,20 @@ def games():
 
 
 class TestEngine(unittest.TestCase):
+    def test_prospective_distribution_score(self):
+        from audit_frozen_projections import score
+
+        forecast = {"market":"points", "bins":[[19,100],[21,100]],
+                    "estimate":20, "low":19, "high":21}
+        self.assertEqual(score(forecast, 21), {
+            "error":1, "covered":True, "crps":0.5, "brier":0.25,
+            "referencePrediction":0.5, "referenceObserved":1,
+        })
+        with self.assertRaisesRegex(ValueError, "Invalid finite"):
+            score({**forecast,"bins":[[19,200],[19,0]]}, 21)
+        with self.assertRaisesRegex(ValueError, "Stored estimate"):
+            score({**forecast,"estimate":21}, 21)
+
     def test_pregame_lines(self):
         from ehr_lines import Lines, grade
 

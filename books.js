@@ -30,6 +30,7 @@ function trackPrices(events, now = Date.now()) {
         q.player,
         q.market,
         q.bookId,
+        q.format || "",
         q.side,
         q.alternate ? q.line : null,
       ]);
@@ -237,7 +238,9 @@ function readBookCard(card, roster, context, league) {
       Date.parse(q.expiresAt) <= Date.now()
     )
       continue;
-    const key = JSON.stringify([q.player, q.market, q.line, q.side, q.bookId]);
+    // Require a selection ID when a book publishes more than one selection
+    // for this cut, even if the two offers are explicitly labeled variants.
+    const key = JSON.stringify([q.player, q.market, q.format || "", q.line, q.side, q.bookId]);
     const rows = thresholds.get(key) || [];
     rows.push(q);
     thresholds.set(key, rows);
@@ -262,6 +265,7 @@ function liveBooks() {
       ? e.offers.filter(
           (q) =>
             q.event === e.id &&
+            Date.parse(q.updatedAt) <= now &&
             Date.parse(q.expiresAt) > now &&
             !unavailableOffer(q, e),
         )
@@ -746,11 +750,18 @@ function legMatch(p, q) {
     p.market === q.market
   );
 }
+function quoteVariant(q) {
+  return JSON.stringify([q.bookId || q.book, q.market, q.format || "", q.side, q.line, !!q.alternate]);
+}
+function sameOfferType(p, q) {
+  return p.format === q.format &&
+    (p.alternate === undefined || p.alternate === !!q.alternate);
+}
 function samePick(p, q) {
   return (
     legMatch(p, q) &&
-    (!p.providerStart || (p.providerStart === q.providerStart && p.alternate === q.alternate)) &&
-    p.format === q.format &&
+    (!p.providerStart || p.providerStart === q.providerStart) &&
+    sameOfferType(p, q) &&
     p.line === q.line &&
     p.side === q.side &&
     p.book === q.book &&
@@ -771,7 +782,8 @@ function bookedLeg(q) {
     book: q.book,
     bookId: q.bookId,
     selectionKey: selectionKey(q),
-    ...(q.providerStart ? {providerStart:q.providerStart, alternate:q.alternate} : {}),
+    alternate: !!q.alternate,
+    ...(q.providerStart ? {providerStart:q.providerStart} : {}),
     event: q.event,
     matchup: eventLabel(quoteEvent(q)),
     price: q.price,
@@ -878,6 +890,7 @@ function legStatus(p) {
       legMatch(p, q) &&
       q.book === p.book &&
       (!p.bookId || p.bookId === q.bookId) &&
+      sameOfferType(p, q) &&
       q.side === p.side,
   );
   const atLine = offers.filter((q) => q.line === p.line);
