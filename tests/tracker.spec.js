@@ -30,6 +30,37 @@ test("game tracker rolls over Eastern midnight and rejects unverified scores", a
     activeGames({ ...input, meta: { next_cursor: 112 } }, at),
   ).toThrow();
 });
+
+test("scheduled moneyline windows follow noon, 4 PM and 8 PM Eastern in winter and summer", async () => {
+  const { scheduledWindow, shouldRefreshMoneylines } = await import("../scripts/board.mjs");
+  const scheduled = { GITHUB_EVENT_NAME: "schedule" };
+  const scheduleHours = [0, 1, 4, 5, 10, 11, 16, 17, 20, 21];
+  for (const [date, moneylines, props] of [
+    ["2026-12-17", [1, 17, 21], [5, 11]],
+    ["2026-07-17", [0, 16, 20], [4, 10]],
+  ]) {
+    const at = (hour) => new Date(date + "T" + String(hour).padStart(2, "0") + ":00:00Z");
+    expect(scheduleHours.filter((hour) => shouldRefreshMoneylines(at(hour), scheduled))).toEqual(moneylines);
+    expect(scheduleHours.filter((hour) => scheduledWindow(at(hour)) === "props")).toEqual(props);
+    expect(scheduleHours.filter((hour) => scheduledWindow(at(hour)) === "scores"))
+      .toEqual(scheduleHours.filter((hour) => ![...moneylines, ...props].includes(hour)));
+  }
+});
+
+test("skipped windows preserve the moneyline guards and manual refresh behavior", async () => {
+  const { canRefreshOdds, shouldRefreshMoneylines } = await import("../scripts/board.mjs");
+  const scheduled = { GITHUB_EVENT_NAME: "schedule" };
+  const noon = new Date("2026-12-17T17:00:00Z");
+  const afterWindow = new Date("2026-12-17T18:00:00Z");
+  expect(shouldRefreshMoneylines(noon, scheduled)).toBe(true);
+  expect(shouldRefreshMoneylines(afterWindow, scheduled)).toBe(false);
+  expect(shouldRefreshMoneylines(noon, { ...scheduled, SCORES_ONLY: "true" })).toBe(false);
+  expect(shouldRefreshMoneylines(noon, { ...scheduled, PREGAME_ONLY: "true" })).toBe(false);
+  expect(shouldRefreshMoneylines(afterWindow, { GITHUB_EVENT_NAME: "workflow_dispatch" })).toBe(true);
+  expect(shouldRefreshMoneylines(afterWindow, { GITHUB_EVENT_NAME: "push" })).toBe(true);
+  expect([null, 200, 201].map((remaining) => canRefreshOdds(remaining))).toEqual([false, false, true]);
+});
+
 test("game tracker refreshes all games, clears stale data and switches sports", async ({
   page,
 }) => {
