@@ -16,7 +16,7 @@ async function findPlayer(page) {
     "true",
   );
   await expect(
-    page.locator("#profile img, #profile input, #bioPanel"),
+    page.locator("#profile img, #bioPanel"),
   ).toHaveCount(0);
 }
 async function fits(page) {
@@ -42,7 +42,8 @@ for (const width of [320, 390, 1280]) {
     await page.route("**/data/nfl-lines.html",r=>r.fulfill({contentType:"text/html",body:""}));
     await findPlayer(page);
     await expect(page.locator(".marketTitle")).toContainText("no book lines");
-    await expect(page.locator(".history")).toHaveCount(0);
+    await expect(page.locator(".researchStage .history")).toBeVisible();
+    await expect(page.locator(".researchStage .researchCounts")).toHaveCount(0);
     await fits(page);
     const logs = await page.evaluate(() =>
       selectedProfile.nflData.games
