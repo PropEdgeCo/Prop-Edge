@@ -3024,7 +3024,7 @@ summary::-webkit-details-marker {
 html {scroll-padding-bottom:calc(95px + env(safe-area-inset-bottom))}
 body :is(button,a,input,select,summary,textarea,[tabindex]):focus-visible {outline:3px solid #ffe397!important;outline-offset:2px}
 #findAnywhere {margin-left:auto;min-width:44px;min-height:44px;color:#ffd276;display:grid;place-items:center;background:#16181d;border:1px solid #44464d;border-radius:50%}
-body:has(#home.active) #findAnywhere {display:none}
+body:has(#home.active #matchdayOverview:not([hidden])) #findAnywhere {display:none}
 #findAnywhere + .lineLink {margin-left:0}
 body:has(#home.active) .lineLink {margin-left:auto}
 #home .heroCopy {display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:16px 5%}
@@ -3568,54 +3568,114 @@ body:not([data-league="NFL"]) #tdDaily {display:none}
   #home #gamePreview:empty { min-height: 110px; }
 }
 
-/* Game-first home. Matchup details and prop entry are separate tap targets. */
-body { background: #090b0e; }
-#home .report {margin:18px 0 0; background:none; border:0; border-radius:0; box-shadow:none; overflow:visible}
-#home .report:after, #home .report:before, #gamePreview small:after {display:none}
-#home .heroCopy {padding:0;width:100%;max-width:none;gap:6px}
-#home .report h1 {font-size:clamp(32px,7vw,44px);font-style:normal;letter-spacing:-.02em}
-#home .report h1 em {color:#ffd17a;font-style:normal;background:none;-webkit-text-fill-color:currentColor}
-#home .report .btn {border:1px solid #4f442f;background:#201c15;color:#ffdb96;box-shadow:none;font-size:13px;gap:12px;border-radius:12px}
-#home .trendsHead {margin:14px 0 7px;min-height:38px}
-#home .trendsHead h2 {font:750 16px/1.4 var(--face);text-transform:none;letter-spacing:-.02em}
+/* Matchday keeps the slate and its research entry in one place. */
+.matchdayHeading, #matchdayGame .matchdayGameHead {
+  border-bottom: 1px solid #292c33;
+  padding-bottom: 9px;
+}
+.matchdayHeading {display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin:5px 0 7px}
+.matchdayHeading h1, #matchdayGame h1 {
+  font: 600 clamp(34px, 7vw, 48px)/.94 var(--display);
+  letter-spacing: .015em;
+  text-transform: uppercase;
+  margin: 0;
+}
+.matchdayHeading #intelSport {color:#ffd17a}
+#matchdayOverview .findPlayer {margin-bottom:6px}
+#matchdayOverview #homeSearch {height:44px; min-height:44px; padding-block:8px}
+.matchdayHeading time {color:#bfc4ce; font:700 12px var(--face); text-align:right}
+#home .trendsHead {margin:10px 0 4px; min-height:44px}
+#home .trendsHead h2, #matchdayGame h2 {
+  font: 750 16px/1.35 var(--face);
+  text-transform: none;
+  letter-spacing: -.02em;
+  margin: 0;
+}
 #home .jump {min-height:44px}
-#home #gamePreview {display:grid;grid-template-columns:1fr;gap:8px;margin:0 0 16px;padding:0}
-#home #gamePreview:empty {min-height:360px}
-#gamePreview .fixture {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;background:#14171d;border:1px solid #2a2d33;border-radius:14px;padding:0 12px 0 0}
-#gamePreview .previewGame {background:none;box-shadow:none;border:0;min-height:82px;padding:11px 10px;display:grid;align-items:center;grid-template-columns:82px minmax(0,1fr);gap:4px 10px;text-align:left}
-#gamePreview .previewGame small,#gamePreview .previewGame .gameTime {grid-column:1;white-space:nowrap;margin:0;letter-spacing:0;font:700 11px/1.45 var(--face)}
-#gamePreview .previewGame small {grid-row:1;color:#c2c6ce;align-self:end}
-#gamePreview .previewGame .gameTime {grid-row:2;align-self:start;color:#fafafa}
-#gamePreview .previewGame strong {grid-column:2;grid-row:1;gap:8px;margin:0;color:#fafafb;font:750 14px/1.25 var(--face);overflow-wrap:anywhere}
-#gamePreview .previewGame strong+strong {grid-row:2}
-#gamePreview .previewGame .clubCode {min-width:31px;border:0;border-radius:5px;font:700 14px/1.15 var(--display);background:#292c34;color:#d7dbe2}
-#gamePreview .previewProps {background:#ffd17a;color:#191409;min-height:44px;font:800 13px var(--face);padding:0 12px;border:0;border-radius:11px;box-shadow:none}
-#gamePreview .fixture:focus-within {border-color:#ffdc94}
-#home #ehrHome,#home #tdDaily {background:#14171d;border-color:#34373e;border-radius:13px}
-#home #ehrHome {padding:14px 16px}
+#home #gamePreview {grid-template-columns:1fr; gap:6px; margin:0 0 8px; padding:0}
+#gamePreview > p {margin:0; padding:13px; background:#14171c; border-radius:10px}
+#gamePreview .previewGame {
+  display:grid;
+  grid-template-columns: minmax(66px, 21%) minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 3px 10px;
+  padding: 9px 12px;
+  min-height: 67px;
+  text-align: left;
+  background: #15181e;
+  border: 1px solid #2f333c;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.matchdayMeta {display:grid; gap:2px}
+#gamePreview .previewGame .gameTime {margin:0; color:#ffd17a; font:700 12px/1.4 var(--face)}
+#gamePreview .previewGame .matchdayMeta small {margin:0; color:#bec3cd; font:650 11px var(--face)}
+.matchdayTeams {display:grid; gap:3px; min-width:0}
+.matchdayTeam {display:grid; grid-template-columns:34px minmax(0,1fr) auto; gap:7px; align-items:center}
+#gamePreview .matchdayTeam strong {font:750 14px/1.2 var(--face); margin:0; color:#f7f8fb}
+#gamePreview .matchdayTeam .clubCode {
+  text-align:center; border:0; border-radius:4px; padding:2px; background:#282c34;
+  color:#e2e5ec; font:700 13px/1.15 var(--display)
+}
+.matchdayScore {font:750 14px var(--face); color:#f7f8fb}
+.matchdayChevron {color:#ffd17a; text-align:right; font-size:23px}
+#gamePreview .previewGame .matchSpread {grid-column:2/-1; grid-row:auto; margin:0; font-size:10px}
+#home #ehrHome,#home #tdDaily {background:#14171d; border-color:#34373e; border-radius:10px}
+#home #ehrHome {padding:10px 13px}
 #home #ehrHome strong {font:700 23px var(--display)}
-#home #pulse .pulseCard {background:#14171d;border:1px solid #2a2d33;border-radius:14px;box-shadow:none}
-.tabs .tab.active {background:#ffd17a;color:#16120a;box-shadow:none}
-@media(max-width:369px){
-  #gamePreview .fixture {padding-right:7px}
-  #gamePreview .previewGame {grid-template-columns:72px minmax(0,1fr);padding-inline:7px;gap:6px}
-  #gamePreview .previewGame strong {font-size:13px;gap:4px}
-  #gamePreview .previewGame .clubCode {display:none}
-  #gamePreview .previewProps {padding:0 9px}
-  #home .report .btn {padding:8px 11px}
+#home #pulse {display:grid; grid-template-columns:minmax(0,1fr); gap:5px; margin-bottom:13px}
+#home #pulse .pulseCard {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(78px,31%); gap:8px;
+  min-height:54px; padding:7px 10px; background:#15181e; border:1px solid #2f333c;
+  border-radius:9px; box-shadow:none;
 }
-@media(min-width:760px){
-  #home #gamePreview {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  #home #gamePreview:empty {min-height:192px}
-  #gamePreview .previewGame {padding:14px;gap:6px 12px}
-  #gamePreview .previewGame strong {font-size:16px}
-  #gamePreview .fixture {padding-right:16px}
-  #home .report {margin-top:22px}
+#home .pulseTitle {display:flex; align-items:center; gap:7px; min-width:0}
+#home .pulseTitle img {width:27px; height:27px; flex:0 0 auto}
+#home .pulseTitle strong {font:750 13px/1.2 var(--face)}
+#home .pulseTitle small {font:650 11px var(--face)}
+#home .pulseTitle > span {display:none}
+#home .pulseStats {display:flex; justify-content:end; gap:5px; align-items:center}
+#home .pulseStats > div {font:750 14px/1.2 var(--face)}
+#home .pulseStats svg {width:44px; height:23px; flex:0 1 44px}
+#home .pulseStats small {font:650 9px var(--face); margin:0}
+#matchdayGame h1 {grid-column:1/-1; padding:4px 0}
+#matchdayGame h2 {margin:14px 0 6px}
+.matchdayGameHead {display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 8px}
+.matchdayGameHead p {grid-column:1/-1; margin:0; font-size:13px}
+#matchdayGame .matchdayBack {justify-self:start; padding-left:0}
+#matchdayGame .matchdayBuilder {font-size:13px; justify-self:end}
+.matchdayMarkets, .matchdayFilters {display:flex; flex-wrap:wrap; gap:5px}
+.matchdayMarkets button {
+  min-height:44px; padding:4px 8px; border:1px solid #363943; border-radius:9px;
+  background:#16191f; color:#edf0f7; font:700 12px var(--face)
 }
-@media(hover:hover){
-  #gamePreview .fixture:hover {border-color:#8e7447}
-  #gamePreview .previewProps:hover {background:#ffe0a6}
+.matchdayMarkets button[aria-pressed=true] {background:#ffd17a; color:#171209; border-color:#ffd17a}
+.matchdayFilters {flex-wrap:nowrap; margin-bottom:5px}
+.matchdayFilters .search {min-width:0; margin:0; min-height:44px; font-size:16px}
+.matchdayFilters input {flex:1}
+.matchdayFilters select {width:40%}
+.matchdayPlayers {display:grid; grid-template-columns:minmax(0,1fr); margin-top:6px}
+.matchdayPlayer {
+  display:flex; align-items:center; gap:7px; min-height:48px; width:100%; padding:5px 3px;
+  background:none; border:0; border-bottom:1px solid #2b2e36; border-radius:0;
+  text-align:left; color:#f7f8fc; font:750 14px var(--face); overflow-wrap:anywhere
 }
+.matchdayPlayer small {margin-left:auto; text-align:right; color:#c3c8d3; font:650 11px var(--face)}
+.matchdayPlayer .portrait {width:27px; height:27px; border-radius:50%; object-fit:cover}
+.matchdayPlayer[aria-busy=true] small {color:#ffda88}
+.matchdayPlayer[aria-busy=true] small:after {content:" · Loading"}
+.matchdayPlayer, #matchdayGameTitle {scroll-margin-block: 120px 96px}
+body {background:#090b0e}
+.tabs .tab.active {background:#ffd17a; color:#16120a; box-shadow:none}
+@media (min-width:760px) {
+  #home #gamePreview, .matchdayPlayers {grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 16px}
+  #home #pulse {grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px}
+}
+@media (hover:hover) {
+  #gamePreview .previewGame:hover, .matchdayMarkets button:hover {border-color:#ab864a}
+  .matchdayPlayer:hover {background:#15181e}
+}
+
 /* One compact preview on research screens and in the builder. */
 #toggleSlip {
   background: var(--lime);
@@ -3905,7 +3965,6 @@ html:has(#miniSlip[open]) {overflow:hidden}
   margin-top:4px;
 }
 .matchState .matchSpread {flex-basis:100%}
-#gamePreview .previewGame .matchSpread {grid-row:3}
 #slipTools #refreshFD, #slipTools #transferBook {order:-1;flex-basis:100%}
 
 #slipTools .slipShare {flex-basis:100%;margin:0;padding:0}

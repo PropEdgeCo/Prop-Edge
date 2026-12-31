@@ -50,6 +50,6 @@ test('header clears the iPhone status area and Home goes straight to games',asyn
      expect(box.x+box.width).toBeLessThanOrEqual(390);
    }
    await expect(page.locator('#home #myBoard,#boardHint')).toHaveCount(0);
-   await expect(page.locator('#home .report + .trendsHead')).toContainText('Upcoming games');
+   await expect(page.locator('#matchdaySlateTitle')).toHaveText(/Today’s games|Next games/);
  }
 });

@@ -552,3 +552,9 @@ The game picker now uses matchup cards. The sportsbook filter stays visible and 
 ## Eastern moneyline refresh
 
 The board script now classifies scheduled windows for both Actions and the moneyline request. Moneylines run at noon, 4 PM and 8 PM Eastern. Midnight and 6 AM Eastern keep their existing prop eligibility. Both UTC cron entries, manual and main push behavior, the 200-credit reserve and stale-card rules stay in place. A run outside an eligible window does not backfill moneylines. The schedule check runs before provider secrets are used. See the offline tracker tests for both daylight offsets and skipped windows.
+
+## Matchday mobile experience, Phase 1
+
+Home now opens a direct matchup view with both rosters, common markets, and a route to the existing game prop board. The matchup uses the published roster index and preserves team, query, market, scroll and focus on in-app Back. It opens history before waiting for sportsbook prices. Home and drawer navigation share scroll restoration, and the old homepage player and Scores & odds shortcuts are consolidated into the existing navigation.
+
+Pages shell v74 follows approval. This PR has no Worker or schedule changes. Phase 2 research layout work is separate. The draft PR records offline baseline and candidate timings, phone and desktop screenshots, and fixture-based coverage.

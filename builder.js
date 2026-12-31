@@ -873,5 +873,5 @@ const marketBoard = (() => {
         ()=>next ? propLine.preview(game,ids,scope,true) : loadBooks(true),"jump boardMore"));
     }
   }
-  return {draw};
+  return {draw, commonMarkets: league => Object.entries(featured[league])};
 })();

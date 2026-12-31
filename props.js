@@ -2,7 +2,6 @@
 function prepareSearch(league, index) {
   const input = $("homeSearch"),
     box = $("homeMatches");
-  input.value = "";
   box.replaceChildren();
   const other = league === "NBA" ? "NFL" : "NBA";
   let secondary;
@@ -49,6 +48,7 @@ function prepareSearch(league, index) {
               kind: "player",
               name: p.name,
               id: listingId(p),
+              origin: {page:"home", button:b, scroll:scrollY},
             }),
           ),
         "playerLink",
@@ -105,6 +105,7 @@ function prepareSearch(league, index) {
       box.textContent = "No matches · try a surname or team";
   };
   input.oninput = search;
+  if (input.value) search();
   input.onkeydown = (e) => {
     if (e.isComposing) return;
     if (e.key === "Enter") box.querySelector("button")?.click();
