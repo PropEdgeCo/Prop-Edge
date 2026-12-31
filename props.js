@@ -822,18 +822,18 @@ function marketDetail(d, key, logs, offers, detail, paint, reference, filters, f
       projectionNotes.append(lineModel.card(projected, ref));
     if (Number.isFinite(projected.estimate))
       projectionNotes.append(lineModel.distribution(projected));
-    for (const q of picked) {
-      if (quoteEvent(q) && q.player && q.playerName) {
-        const link = ehr.selection(bookedLeg(q));
-        link.textContent += " · " + q.book + " " + pickLabel(q);
-        projectionNotes.append(link);
-      }
-    }
     if (projectionNotes.childNodes.length) {
       const forecast = Number.isFinite(projected.estimate)
         ? "PE Projection · " + lineModel.fmt(projected.estimate)
         : "PE Projection details";
       notes.append(disclosure(forecast, projectionNotes));
+    }
+    for (const q of picked) {
+      if (quoteEvent(q) && q.player && q.playerName) {
+        const link = ehr.selection(bookedLeg(q));
+        link.textContent += " · " + q.book + " " + pickLabel(q);
+        notes.append(link);
+      }
     }
     if (!eligible.length) {
       metrics.append(node("p", "No recorded values in this window."));

@@ -561,6 +561,6 @@ Pages shell v74 follows approval. This PR has no Worker or schedule changes. Pha
 
 ## Player research mobile experience, Phase 2
 
-The profile opens a chart for the selected market. Market and line changes use the same chart area, and the selected time window carries across markets. Historical L5, L10 and L15 counts use only recorded values and keep pushes in the sample. The book panel searches posted offers and alternate thresholds while retaining exact selected lines. Projection details stay separate from historical counts.
+The profile opens a chart for the selected market. Market and line changes use the same chart area, and the selected time window carries across markets. Historical L5, L10 and L15 counts use only recorded values and keep pushes in the sample. The book panel searches posted offers and alternate thresholds while retaining exact selected lines. Projection details stay separate from historical counts. The selected quote’s direct EHR action stays available outside the projection disclosure.
 
 The v75 Pages shell follows approval. Phase 1 v74 was verified live against merge 1dfed9111. Phase 2 preserves the existing providers and slip flows. The draft PR records offline phone and desktop measurements and verification.
