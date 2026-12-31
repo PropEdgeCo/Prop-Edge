@@ -20,7 +20,7 @@ test("featured photograph and listing-only profile stay separate", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Explore players" }).click();
+  await page.locator(".quick [data-page=research]").click();
   await page.locator("#playerSearch").fill("Patrick Mahomes");
   await expect(page.locator("#nflResults button img").first()).toHaveAttribute(
     "src",
@@ -65,7 +65,7 @@ test("compact research handles completed schedules and missing stats", async ({
     ];
   });
   expect(latest).toEqual([1, "—"]);
-  await page.getByRole("button", { name: "Explore players" }).click();
+  await page.locator(".quick [data-page=research]").click();
   await page.locator("#playerSearch").fill("Josh Allen");
   await page.locator("#nbaLoad").click();
   await expect(page.locator("#playerSearch")).toHaveValue("");

@@ -2,7 +2,7 @@ const {test,expect}=require('@playwright/test');
 test('navigation, player profile and manual projection',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('/');
- await page.getByRole('button',{name:'Explore players'}).click();
+ await page.locator(".quick [data-page=research]").click();
  await expect(page.locator('#research')).toBeVisible();
  await page.locator('#manualTools summary').click();
  await page.locator('#profileExamples button').first().click();
