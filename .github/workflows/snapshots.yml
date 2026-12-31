@@ -1,6 +1,7 @@
 name: Update score and odds cards
 on:
   schedule:
+    # Paired UTC hours cover both Eastern offsets. Keep the score cadence.
     - cron: '0 0,1,4,5,10,11,16,17,20,21 * * *'
     - cron: '10,20,30,40,50 * * * *'
   workflow_dispatch:
@@ -31,11 +32,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Gate line refresh by Eastern time
+      - name: Gate scheduled refreshes by Eastern time
         if: github.event_name == 'schedule'
         run: |
-          hour=$(TZ=America/New_York date +%H)
-          case "$hour" in 00|06|12|16|20) ;; *) echo 'SCORES_ONLY=true' >> "$GITHUB_ENV" ;; esac
+          window=$(node scripts/board.mjs --scheduled-window)
+          case "$window" in
+            moneylines|props) ;;
+            *) echo 'SCORES_ONLY=true' >> "$GITHUB_ENV" ;;
+          esac
       - name: Sample public quote coverage before scheduled updates
         if: github.event_name == 'schedule' && env.SCORES_ONLY != 'true'
         continue-on-error: true

@@ -3,9 +3,25 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const now = new Date();
+const easternTimeZone = "America/New_York";
 // Query adjacent dates in one call to cover UTC starts and late finishes.
 const eastern = (date) =>
-  date.toLocaleDateString("sv-SE", { timeZone: "America/New_York" });
+  date.toLocaleDateString("sv-SE", { timeZone: easternTimeZone });
+const easternHour = new Intl.DateTimeFormat("en-GB", {
+  timeZone: easternTimeZone,
+  hour: "2-digit",
+  hourCycle: "h23",
+});
+export function scheduledWindow(at) {
+  const hour = easternHour.format(at);
+  if (["12", "16", "20"].includes(hour)) return "moneylines";
+  return ["00", "06"].includes(hour) ? "props" : "scores";
+}
+export function shouldRefreshMoneylines(at, env) {
+  return env.SCORES_ONLY !== "true" &&
+    env.PREGAME_ONLY !== "true" &&
+    (env.GITHUB_EVENT_NAME !== "schedule" || scheduledWindow(at) === "moneylines");
+}
 export function scoreDates(at) {
   const day = eastern(at);
   const noon = Date.parse(day + "T12:00:00Z");
@@ -49,7 +65,7 @@ export function scores(payload) {
     const time = typeof stamp === "string" && /(?:Z|[+-]\d\d:\d\d)$/.test(stamp) &&
       Number.isFinite(Date.parse(stamp)) && eastern(new Date(stamp)) === gameDay(g)
       ? new Date(stamp).toLocaleTimeString("en-US", {
-          timeZone: "America/New_York", hour: "numeric", minute: "2-digit",
+          timeZone: easternTimeZone, hour: "numeric", minute: "2-digit",
         }) + " ET · "
       : "";
     return [
@@ -203,12 +219,11 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  await refresh("score", process.env.BALLDONTLIE_API_KEY);
-  if (
-    process.env.SCORES_ONLY !== "true" &&
-    process.env.PREGAME_ONLY !== "true" &&
-    (process.env.GITHUB_EVENT_NAME !== "schedule" ||
-      [0, 16, 20].includes(now.getUTCHours()))
-  )
-    await refresh("odds", process.env.ODDS_API_KEY);
+  if (process.argv[2] === "--scheduled-window") {
+    console.log(scheduledWindow(now));
+  } else {
+    await refresh("score", process.env.BALLDONTLIE_API_KEY);
+    if (shouldRefreshMoneylines(now, process.env))
+      await refresh("odds", process.env.ODDS_API_KEY);
+  }
 }
