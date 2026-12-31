@@ -18,7 +18,7 @@ test('NFL historical props count pushes and refuse missing values',async({page})
  await page.route('**/data/nfl/profiles/index.json',r=>r.fulfill({json:{season:2026,retrieved_at,players:[{id,name:'Synthetic test player',last_recorded_team:'BUF'}]}}));
  await page.route('**/data/nfl/profiles/'+id+'.json',r=>r.fulfill({json:{id,name:'Synthetic test player',season:2026,retrieved_at,games,regular_season_summaries:{rushing_yards:summary,receiving_yards:summary}}}));
  await page.goto('/');
- await page.getByRole('button',{name:'Explore players'}).click();
+ await page.locator(".quick [data-page=research]").click();
  await page.locator('#nflLoad').click();
  await page.locator('#nflResults').getByRole('button',{name:/Synthetic test player/}).click();
  await expect(page.locator('#profileBody')).toContainText('test-only');

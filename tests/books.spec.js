@@ -115,7 +115,7 @@ test("research to three lines, exact prices and reviewable slip", async ({
   await mockCard(page);
   await page.setViewportSize({ width: 320, height: 600 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Explore players" }).click();
+  await page.locator(".quick [data-page=research]").click();
   const lab = page.locator("#lineLab");
   await lab.locator("summary").first().click();
   await lab.locator("input").fill("allen");
@@ -238,7 +238,7 @@ test("open Research refreshes changed cards and retries a failed fetch without a
     r.fulfill({ body: revision }),
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Explore players" }).click();
+  await page.locator(".quick [data-page=research]").click();
   const lab = page.locator("#lineLab");
   await lab.locator("summary").first().click();
   await expect(lab.locator(".bookRows summary")).toHaveCount(1);

@@ -2,7 +2,7 @@ const {test,expect}=require('@playwright/test');
 test('navigation, player profile and manual projection',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('/');
- await page.getByRole('button',{name:'Explore players'}).click();
+ await page.locator(".quick [data-page=research]").click();
  await expect(page.locator('#research')).toBeVisible();
  await page.locator('#manualTools summary').click();
  await page.locator('#profileExamples button').first().click();
@@ -50,6 +50,6 @@ test('header clears the iPhone status area and Home goes straight to games',asyn
      expect(box.x+box.width).toBeLessThanOrEqual(390);
    }
    await expect(page.locator('#home #myBoard,#boardHint')).toHaveCount(0);
-   await expect(page.locator('#home .report + .trendsHead')).toContainText('Upcoming games');
+   await expect(page.locator('#matchdaySlateTitle')).toHaveText(/Today’s games|Next games/);
  }
 });

@@ -11,7 +11,7 @@ test("rolling predictions use only older observations", () => {
 });
 test("published history, defense, props and parlay", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Explore players" }).click();
+  await page.locator(".quick [data-page=research]").click();
   await page.locator("#nflLoad").click();
   await page.locator("#playerSearch").fill("Josh Allen");
   await page
@@ -68,7 +68,7 @@ test("NBA directory, schedule, full windows and official gamebook", async ({
   await page.goto("/");
   await page.locator('[data-sport="NBA"]').click();
   await expect(page.locator("#seasonBoard")).toContainText("Kaggle");
-  await page.getByRole("button", { name: "Explore players" }).click();
+  await page.locator(".quick [data-page=research]").click();
   await page.locator("#browsePlayers").click();
   await page.locator("#morePlayers").click();
   await expect(page.locator("#nflResults button")).toHaveCount(120);

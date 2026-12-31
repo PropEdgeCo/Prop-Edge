@@ -102,7 +102,7 @@ test("manual snapshots isolate keys, show missing scores and clear stale results
 test("compact mobile directory and roster filter", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Explore players" }).click();
+  await page.locator(".quick [data-page=research]").click();
   await page.locator("#browsePlayers").click();
   await page.locator("#recentOnly").check();
   await expect(page.locator("#nflStatus")).toContainText("matches");

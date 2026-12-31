@@ -132,7 +132,7 @@ test("Back returns to the same long roster and scroll offset", async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 680 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Explore players" }).click();
+  await page.locator(".quick [data-page=research]").click();
   await page.selectOption("#historyTeam", "SF");
   await page.locator("#roleTabs").getByText("Active").click();
   await page.selectOption("#rosterSort", "number");

@@ -18,6 +18,11 @@ test("cross-sport keyboard search and permanent navigation", async ({
   await field.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect(page.locator("#profile.active")).toContainText("LUKA DONCIC");
+  await page.getByRole("button",{name:"← Matchday"}).click();
+  await expect(field).toHaveValue("luka doncic");
+  await expect(page.locator("#homeMatches .playerLink").first()).toContainText("Luka Doncic");
+  await page.locator("#homeMatches .playerLink").first().click();
+  await expect(page.locator("#profile.active")).toContainText("LUKA DONCIC");
   await expect(page.locator(".quick")).toBeInViewport();
   await fits(page);
   await page.setViewportSize({ width: 320, height: 680 });
@@ -273,6 +278,8 @@ test.describe("isolated schedule fixtures", () => {
         const times = ["1:00 PM ET", "8:15 PM ET", "Time TBD"];
         await expect(page.locator("#gamePreview .gameTime")).toHaveText(times);
         await page.locator(".previewGame").first().click();
+        await expect(page.locator("#matchdayGame .matchdayGameHead")).toContainText(times[0]);
+        await page.locator(".quick [data-page=games]").click();
         await expect(page.locator(".matchState .gameTime")).toHaveText(times);
         await fits(page);
         await page.locator(".quick [data-page=parlay]").click();

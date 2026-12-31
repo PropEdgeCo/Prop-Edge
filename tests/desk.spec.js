@@ -3,7 +3,7 @@ test("favorite players and teams persist and respect sport", async ({
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Explore players" }).click();
+  await page.locator(".quick [data-page=research]").click();
   await page.locator("#historyTeam").selectOption("BUF");
   await page.locator("#starTeam").click();
   await page.locator("#playerSearch").fill("Josh Allen");

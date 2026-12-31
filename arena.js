@@ -72,17 +72,17 @@ async function updatePulse() {
     () => null,
   );
   prepareSearch(league, nfl ? localJSON("nfl/roster") : pending);
-  // Fetch the three independent histories alongside the roster. Never render
-  // a trend until its listing and game data agree.
-  const histories = new Map(featured[league].map(([id]) => [
-    id, localJSON((nfl ? "nfl/profiles/" : "nba/") + id).catch(() => null)
-  ]));
   const index = await pending;
   if (version !== pulseVersion) return;
   if (!index) {
     target.textContent = "Trends unavailable";
     return;
   }
+  // Fetch the three independent histories after the directory. Never render
+  // a trend until its listing and game data agree.
+  const histories = new Map(featured[league].map(([id]) => [
+    id, localJSON((nfl ? "nfl/profiles/" : "nba/") + id).catch(() => null)
+  ]));
   for (const [id, k] of featured[league]) {
     const card = document.createElement("button");
     card.className = "pulseCard";
@@ -151,19 +151,10 @@ async function updatePulse() {
         "</svg></div>";
       card.querySelector("i").replaceWith(portrait(id, p.name));
       card.disabled = false;
-      card.onclick = async () => {
-        $("playerSearch").value = p.name;
-        navigate("research");
-        await openDirectory(league);
-        const link = $("nflResults").querySelector('[data-id="' + id + '"]');
-        if (link) {
-          await link.onclick();
-          if (selectedProfile?.nflData?.name === p.name) {
-            selectedProfile.market = k;
-            renderProfile("Props");
-          }
-        }
-      };
+      card.onclick = () => openRef({
+        league, kind:"player", id,
+        origin:{page:"home", button:card, key:k, scroll:scrollY},
+      });
     })().catch(() => {
       card.textContent = "Five-game trend unavailable";
       card.disabled = true;

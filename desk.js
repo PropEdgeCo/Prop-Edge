@@ -785,8 +785,8 @@ startSport.value =
 startSport.onchange = () => persist("startSport", [startSport.value]);
 if (startSport.value === "NBA") $("nbaLoad").click();
 else {
-  updatePulse();
   renderBoard();
+  updatePulse();
 }
 
 let installPrompt;

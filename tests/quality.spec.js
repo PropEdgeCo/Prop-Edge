@@ -82,13 +82,14 @@ test("keyboard search to saved profile, reload, return and games navigation",asy
 });
 
 test("responsive research entry points",async({page,browserName},info)=>{
+  await page.clock.setFixedTime(new Date("2026-12-31T16:00:00Z"));
   await page.goto("/");
   await page.evaluate(()=>document.fonts.ready);
   const widths=info.project.name==="desktop"?[820,1440]:info.project.name==="iphone"?[320,390,430]:[393];
   for (const width of widths) {
     await page.setViewportSize({width,height:844});
     await layout(page);
-    for (const selector of ["#homeSearch","#ehrHome",".report .btn"]) {
+    for (const selector of ["#homeSearch","#ehrHome",".matchdayHeading"]) {
       const box=await page.locator(selector).boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x+box.width).toBeLessThanOrEqual(width+1);
@@ -96,7 +97,7 @@ test("responsive research entry points",async({page,browserName},info)=>{
     }
     if (browserName==="chromium" && [393,1440].includes(width)) {
       // Stable, real controls only. Changing fixtures and odds never enter the baseline.
-      for (const [name,selector] of [["research",".report"],["forecast","#ehrHome"]])
+      for (const [name,selector] of [["research",".matchdayHeading"],["forecast","#ehrHome"]])
         await expect(page.locator(selector)).toHaveScreenshot(name+".png",{
           animations:"disabled",scale:"css",maxDiffPixelRatio:0.002,
         });
@@ -107,4 +108,14 @@ test("responsive research entry points",async({page,browserName},info)=>{
     await page.keyboard.press("Escape");
     await expect(page.locator("#ehrHome")).toBeFocused();
   }
+});
+
+test("Matchday matchup layout and accessible controls",async({page})=>{
+  const today = new Date().toLocaleDateString("sv-SE",{timeZone:"America/New_York"});
+  await page.route("**/data/nfl/board.json",r=>r.fulfill({json:[[today,"CHI","BUF",null,null,"13:00"]]}));
+  await page.goto("/");
+  await page.locator(".previewGame").click();
+  await expect(page.locator(".matchdayPlayer").first()).toBeVisible();
+  await accessible(page,"Matchday matchup");
+  await layout(page);
 });

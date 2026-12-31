@@ -1,3 +1,4 @@
+const fs = require("node:fs");
 const { test, expect } = require("@playwright/test");
 const offers = require("./offers");
 test.use({serviceWorkers:"block", reducedMotion:"reduce"});
@@ -8,18 +9,51 @@ for (const [league, name, keys, extra] of [
   ["NFL","Josh Allen",["passing_yards","rushing_yards","passing_tds"],"receiving_yards"],
   ["NBA","Luka Doncic",["points","rebounds","assists","points_rebounds_assists","threes"],"steals"]
 ]) {
-  test(league+" home to the exact game in one tap", async({page})=>{
-    const games = require("../data/"+league.toLowerCase()+"/board.json");
-    const [day,away,home] = games[0];
-    const date = new Date(Date.now()+86400000).toLocaleDateString("sv-SE",{timeZone:"America/New_York"});
-    await page.route("**/data/"+league.toLowerCase()+"/board.json",r=>r.fulfill({json:[[date,away,home,null,null,"20:15"]]}));
+  test(league+" Matchday opens player research in three taps and preserves matchup state", async({page})=>{
+    const [away,home] = league === "NFL" ? ["CHI","BUF"] : ["Celtics","Lakers"];
+    const day = new Date().toLocaleDateString("sv-SE",{timeZone:"America/New_York"});
+    await page.setViewportSize({width:320,height:725});
+    await page.route("**/data/"+league.toLowerCase()+"/board.json",r=>r.fulfill({
+      json:[[day,away,home,null,null,"20:15"]],
+    }));
+    await page.route("**/data/*-lines.html",r=>r.fulfill({body:""}));
     await page.goto("/");
-    if(league==="NBA") await page.click("#nbaLoad");
-    await expect(page.locator(".previewProps")).toHaveCount(1);
-    await page.click(".previewProps");
+    if (league === "NBA") await page.click("#nbaLoad");
+    const game = page.locator(".previewGame");
+    await expect(game).toHaveCount(1);
+    await game.click();
+    const matchup = page.locator("#matchdayGame");
+    const player = matchup.getByRole("button",{name:new RegExp(name)});
+    await expect(matchup.getByRole("heading",{level:1})).toContainText(/ at /);
+    await expect(matchup.getByRole("group",{name:"Common markets"})).toBeVisible();
+    await expect(player).toBeVisible();
+    await player.click();
+    const prop = page.locator('#profile.active .marketRow[data-market="'+keys[0]+'"]');
+    await prop.click();
+    await expect(page.locator("#profile.active .marketDetail .barScroll")).toBeVisible();
+    await page.getByRole("button",{name:"← Matchup"}).click();
+    await expect(player).toBeFocused();
+
+    const team = matchup.getByLabel("Matchup team");
+    await team.selectOption(home);
+    const search = matchup.getByLabel("Search matchup players");
+    await search.fill(name);
+    const chip = matchup.getByRole("group",{name:"Common markets"}).getByRole("button").first();
+    await chip.click();
+    const offset = await page.evaluate(() => {scrollTo(0,60);return scrollY;});
+    await player.click();
+    await expect(page.locator("#profile.active .marketDetail .barScroll")).toBeVisible();
+    await page.getByRole("button",{name:"← Matchup"}).click();
+    await expect(team).toHaveValue(home);
+    await expect(search).toHaveValue(name);
+    await expect(chip).toHaveAttribute("aria-pressed","true");
+    await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(offset);
+    await expect(player).toBeFocused();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+    await matchup.getByRole("button",{name:"Game props & prices"}).click();
     await expect(page.locator("#parlay.active")).toBeVisible();
-    expect(await page.evaluate(()=>chosenGame)).toMatchObject({league,date,away,home});
-    await expect(page.locator("#builderLab")).toHaveJSProperty("open",true);
+    expect(await page.evaluate(()=>chosenGame)).toMatchObject({league,date:day,away,home});
   });
   test(league+" profile resists reversed quotes and filters the full catalog",async({page})=>{
     await page.goto("/");
@@ -73,4 +107,41 @@ test("primary navigation restores a scrolled home and keeps matchup filters sepa
   await page.click(".quick [data-page=games]");
   await page.click(".quick [data-page=home]");
   await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(offset[0]);
+});
+
+
+test("Matchday history renders while the price feed is pending and survives failure",async({page})=>{
+  const day = new Date().toLocaleDateString("sv-SE",{timeZone:"America/New_York"});
+  await page.route("**/data/nfl/board.json",r=>r.fulfill({json:[[day,"CHI","BUF",null,null,"20:15"]]}));
+  await page.route("**/data/*-lines.html",r=>r.fulfill({body:""}));
+  await page.route("**/propline.js*",r=>r.fulfill({
+    contentType:"application/javascript",
+    body:fs.readFileSync("propline.js","utf8")
+      .replace('location.origin === "https://propedgeco.github.io"',"true")
+      .replace(/const propLineHost = ".*?";/,'const propLineHost = "https://propedge-api-sky-f722.matchday.workers.dev";')
+      .replace("AbortSignal.timeout(4500)","AbortSignal.timeout(25000)"),
+  }));
+  let release, started = 0, completed = 0;
+  const pending = new Promise(resolve=>release=resolve);
+  await page.route("https://propedge-api-sky-f722.matchday.workers.dev/**",async r=>{
+    started++;
+    await pending;
+    await r.fulfill({status:503,headers:{"Access-Control-Allow-Origin":"*"}});
+    completed++;
+  });
+  try {
+    await page.goto("/");
+    await page.locator(".previewGame").click();
+    await page.locator("#matchdayGame").getByRole("button",{name:/Josh Allen/}).click();
+    await page.locator('#profile.active .marketRow[data-market="passing_yards"]').click();
+    await expect(page.locator(".marketDetail .barScroll")).toBeVisible();
+    await expect.poll(()=>started).toBeGreaterThan(0);
+    await expect(page.locator("#profileBody .marketTitle")).toContainText("no book lines");
+  } finally {
+    release();
+  }
+  await expect.poll(()=>completed).toBeGreaterThan(0);
+  await expect(page.locator(".marketDetail .barScroll")).toBeVisible();
+  await page.getByRole("button",{name:"← Matchup"}).click();
+  await expect(page.locator("#matchdayGame").getByRole("button",{name:/Josh Allen/})).toBeFocused();
 });

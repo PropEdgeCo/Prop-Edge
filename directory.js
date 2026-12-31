@@ -337,6 +337,40 @@ async function fetchLocal(path) {
   return data;
 }
 
+async function readDirectoryIndex(league) {
+  const nba = league === "NBA";
+  const index = await localJSON(nba ? "nba/index" : "nfl/profiles/index");
+  if (
+    !index.players.every(
+      (p) =>
+        (nba ? /^\d+$/ : /^\d{2}-\d+$/).test(p.id) &&
+        typeof p.name === "string",
+    )
+  )
+    throw Error();
+  let source = nba
+    ? "Through " + index.asof + " · last listed team"
+    : "Recorded games only";
+  if (!nba) {
+    try {
+      const roster = await localJSON("nfl/roster");
+      if (roster.retrieved_at !== index.retrieved_at) throw Error();
+      index.week = roster.week;
+      index.depthDate = roster.depthDate;
+      const byId = new Map(index.players.map((p) => [p.id, p]));
+      for (const p of roster.players) {
+        if (p.id && byId.has(p.id)) Object.assign(byId.get(p.id), p);
+        else index.players.push({ ...p, records: 0 });
+      }
+      source = "NFL " + index.season + " · last listed team";
+    } catch {
+      source += " · roster unavailable";
+    }
+  }
+  if (nba) lineupIndex(index.players);
+  return { index, source };
+}
+
 async function openDirectory(league) {
   drawBooks($("lineLab"), liveBooks());
   showAvailability($("teamReports"), league);
@@ -365,38 +399,10 @@ async function openDirectory(league) {
   teamFilter.replaceChildren(new Option("All teams", ""));
   $("nflStatus").textContent = "Loading " + league + "…";
   try {
+    const { index, source } = await readDirectoryIndex(league);
     const nba = league === "NBA";
-    const index = await localJSON(nba ? "nba/index" : "nfl/profiles/index");
-    if (
-      !index.players.every(
-        (p) =>
-          (nba ? /^\d+$/ : /^\d{2}-\d+$/).test(p.id) &&
-          typeof p.name === "string",
-      )
-    )
-      throw Error();
-    let source = nba
-      ? "Through " + index.asof + " · last listed team"
-      : "Recorded games only";
-    if (!nba) {
-      try {
-        const roster = await localJSON("nfl/roster");
-        if (roster.retrieved_at !== index.retrieved_at) throw Error();
-        index.week = roster.week;
-        index.depthDate = roster.depthDate;
-        const byId = new Map(index.players.map((p) => [p.id, p]));
-        for (const p of roster.players) {
-          if (p.id && byId.has(p.id)) Object.assign(byId.get(p.id), p);
-          else index.players.push({ ...p, records: 0 });
-        }
-        source = "NFL " + index.season + " · last listed team";
-      } catch {
-        source += " · roster unavailable";
-      }
-    }
     if (token !== request) return;
     directory = { league, index, source };
-    if (nba) lineupIndex(index.players);
     $("recentFilter").hidden = !nba && !index.week;
     $("recentLabel").textContent = nba
       ? "Latest listing (incl. DNP)"
@@ -837,104 +843,130 @@ function drawDirectory(more = false) {
       b.append(flag);
     }
     decoratePlayer(b, p.id, p.name);
-    b.onclick = async () => {
-      const token = ++request;
+    b.onclick = () => {
       const origin = b.chartOrigin;
       delete b.chartOrigin;
-      b.disabled = true;
-      b.setAttribute("aria-busy","true");
-      try {
-        // The roster can remain open across a Pages publication. Retry a
-        // generation mismatch once with a matching directory and player.
-        const d = await profileHistory(p, league, index).catch(error => {
-          if (error.name !== "HistoryMismatch") throw error;
-          return latestHistory(league, p.id, p.last_recorded_team, index.season);
-        });
-        if (token !== request) return;
-        d.selectedGame = origin?.game;
-        d.selectedEvent = origin?.quote?.event;
-        {
-          const events = bookEvents(await loadBooks(propLine.want(league, p.id), true));
-          const event = events.find(
-            (e) =>
-              (e.league || "NFL") === league &&
-              (!origin?.quote || origin.quote.event === e.id) &&
-              (!origin?.game || matchGame(e, origin.game)) &&
-              e.offers.some((q) => q.player === p.id && q.team === d.lastTeam),
-          );
-          d.propEvent = event;
-        }
-        d.priorOnly = !d.games.some((g) => g.date >= index.season + "-08-01");
-        if (token !== request) return;
-        lastPlayer = origin || { button: b, scroll: window.scrollY };
-        showProfile({
-          name: p.name,
-          team: teamNames[p.last_recorded_team] || p.last_recorded_team,
-          position: details,
-          league,
-          market:
-            league === "NBA"
-              ? "points"
-              : {
-                  QB: "passing_yards",
-                  RB: "rushing_yards",
-                  WR: "receiving_yards",
-                  TE: "receiving_yards",
-                }[p.position] || "def_tackles_solo",
-          nflData: d,
-        });
-        $("profileBack").textContent =
-          "← " + (teamNames[team] || team || "Players");
-        emptyListing(p, league, d);
-        if (origin?.game) $("profileBack").textContent = "← Parlay";
-        if (origin?.quote) {
-          $("profileBack").textContent =
-            origin.page === "parlay" ? "← Parlay" : "← Compare lines";
-          const q = origin.quote;
-          const match = currentOffers(d, Date.now(), false, origin.page === "parlay").find((candidate) =>
-            samePick(origin.pick, candidate),
-          );
-          const row = [
-            ...document.querySelectorAll("#profile .marketRow"),
-          ].find((r) => r.dataset.market === q.market);
-          if (row && (match || origin.page === "parlay")) {
-            if (match) row.referenceOffer = match;
-            row.click();
-            const detail = document.querySelector(".marketDetail");
-            const books = detail?.querySelector("details");
-            if (origin.compare && books?.querySelector("select"))
-              books.open = true;
-            detail?.querySelector(".returnToBuilder")?.focus({ preventScroll: true });
-          } else {
-            const warning = node(
-              "p",
-              match
-                ? "No recorded history for this pick."
-                : "Selected offer changed or expired.",
-              "accent",
-            );
-            warning.setAttribute("role", "status");
-            $("profileBody").prepend(warning);
-          }
-        }
-        if(origin?.predictions){
-          $("profileBack").textContent="← EHR research";
-          if(!origin.quote&&origin.key){
-            const row=[...document.querySelectorAll("#profile .marketRow")].find(r=>r.dataset.market===origin.key);
-            if(row&&row.getAttribute("aria-expanded")!=="true")row.click();
-          }
-        }
-        rememberPlayer(p, league);
-      } catch {
-        if (token === request) meta.textContent = "Unavailable · tap to retry";
-      } finally {
-        b.disabled = false;
-        b.removeAttribute("aria-busy");
-      }
+      return openListedProfile(p, league, index, {b, meta, details, team, origin});
     };
     results.append(b);
   }
   showRosterAlerts();
+}
+async function openListedProfile(p, league, index, {b, meta, details, team, origin}) {
+  const token = ++request;
+  b.disabled = true;
+  b.setAttribute("aria-busy","true");
+  try {
+    // The roster can remain open across a Pages publication. Retry a
+    // generation mismatch once with a matching directory and player.
+    const d = await profileHistory(p, league, index).catch(error => {
+      if (error.name !== "HistoryMismatch") throw error;
+      return latestHistory(league, p.id, p.last_recorded_team, index.season);
+    });
+    if (token !== request || (origin?.matchday && !$("home").classList.contains("active"))) return;
+    d.selectedGame = origin?.game;
+    d.selectedEvent = origin?.quote?.event;
+    const matchOfferEvent = (books) => bookEvents(books).find(
+      (e) => (e.league || "NFL") === league &&
+        (!origin?.quote || origin.quote.event === e.id) &&
+        (!origin?.game || matchGame(e, origin.game)) &&
+        e.offers.some((q) => q.player === p.id && q.team === d.lastTeam),
+    );
+    const pendingBooks = loadBooks(propLine.want(league, p.id), true);
+    d.propEvent = origin?.matchday ? matchOfferEvent(bookEvent) : matchOfferEvent(await pendingBooks);
+    d.priorOnly = !d.games.some((g) => g.date >= index.season + "-08-01");
+    if (token !== request) return;
+    lastPlayer = origin || { button: b, scroll: window.scrollY };
+    showProfile({
+      name: p.name,
+      team: teamNames[p.last_recorded_team] || p.last_recorded_team,
+      position: details,
+      league,
+      market: (origin?.page === "home" && !origin.predictions && origin.key) || (
+        league === "NBA"
+          ? "points"
+          : {
+              QB: "passing_yards",
+              RB: "rushing_yards",
+              WR: "receiving_yards",
+              TE: "receiving_yards",
+            }[p.position] || "def_tackles_solo"),
+      nflData: d,
+      ...(origin?.matchday ? {matchdayIndex:index} : {}),
+    });
+    $("profileBack").textContent =
+      "← " + (teamNames[team] || team || "Players");
+    emptyListing(p, league, d);
+    if (origin?.page === "home")
+      $("profileBack").textContent = origin.matchday ? "← Matchup" : "← Matchday";
+    else if (origin?.game) $("profileBack").textContent = "← Parlay";
+    if (origin?.quote) {
+      $("profileBack").textContent =
+        origin.page === "parlay" ? "← Parlay" : "← Compare lines";
+      const q = origin.quote;
+      const match = currentOffers(d, Date.now(), false, origin.page === "parlay").find((candidate) =>
+        samePick(origin.pick, candidate),
+      );
+      const row = [
+        ...document.querySelectorAll("#profile .marketRow"),
+      ].find((r) => r.dataset.market === q.market);
+      if (row && (match || origin.page === "parlay")) {
+        if (match) row.referenceOffer = match;
+        row.click();
+        const detail = document.querySelector(".marketDetail");
+        const books = detail?.querySelector("details");
+        if (origin.compare && books?.querySelector("select"))
+          books.open = true;
+        detail?.querySelector(".returnToBuilder")?.focus({ preventScroll: true });
+      } else {
+        const warning = node(
+          "p",
+          match
+            ? "No recorded history for this pick."
+            : "Selected offer changed or expired.",
+          "accent",
+        );
+        warning.setAttribute("role", "status");
+        $("profileBody").prepend(warning);
+      }
+    }
+    if(origin?.predictions){
+      $("profileBack").textContent="← EHR research";
+      if(!origin.quote&&origin.key){
+        const row=[...document.querySelectorAll("#profile .marketRow")].find(r=>r.dataset.market===origin.key);
+        if(row&&row.getAttribute("aria-expanded")!=="true")row.click();
+      }
+    }
+    if (origin?.matchday) {
+      const openMarket = () => {
+        if (!origin.key) return;
+        const body = $("profileBody");
+        const row = body.querySelector('.marketRow[data-market="' + origin.key + '"]');
+        if (!row || row.getAttribute("aria-expanded") === "true") return;
+        if (row.closest(".propTile")?.hidden)
+          body.querySelector('.featureLinks button[aria-expanded="false"]')?.click();
+        row.click();
+      };
+      openMarket();
+      const profile = selectedProfile;
+      pendingBooks.then((books) => {
+        if (selectedProfile !== profile || !$("profile").classList.contains("active")) return;
+        const event = matchOfferEvent(books);
+        if (!event || event === d.propEvent) return;
+        d.propEvent = event;
+        if (!d.games.length && !$("profileTabs").children.length) {
+          renderProfile("Props");
+          openMarket();
+        } else redrawHistory();
+      }).catch(() => {});
+    }
+    rememberPlayer(p, league);
+  } catch {
+    if (token === request) meta.textContent = "Unavailable · tap to retry";
+  } finally {
+    b.disabled = false;
+    b.removeAttribute("aria-busy");
+  }
 }
 $("morePlayers").onclick = () => drawDirectory(true);
 $("recentOnly").onchange = () => drawDirectory();
@@ -950,6 +982,15 @@ $("playerSearch").addEventListener("keydown", (e) => {
     results.firstElementChild.click();
 });
 $("profileBack").onclick = () => {
+  if (lastPlayer?.page === "home" && !lastPlayer.predictions) {
+    const origin = lastPlayer;
+    lastPlayer = null;
+    switchTab("home");
+    window.scrollTo({top:origin.scroll, behavior:"instant"});
+    const target = origin.button.isConnected ? origin.button : $("homeSearch");
+    target.focus({preventScroll:true});
+    return;
+  }
   if (lastPlayer?.quote || lastPlayer?.game) {
     const origin = lastPlayer;
     lastPlayer = null;
@@ -1008,7 +1049,7 @@ async function renderBoard() {
     board = $("seasonBoard");
   board.hidden = !["NBA", "NFL"].includes(league);
   if (board.hidden) return;
-  $("gamePreview").replaceChildren();
+  $("gamePreview").replaceChildren(node("p", "Loading schedule…", "muted"));
   board.textContent = "Loading schedule…";
   try {
     const games = await localJSON(league.toLowerCase() + "/board");
@@ -1049,58 +1090,8 @@ async function renderBoard() {
     controls.append(prev, days, next);
     const list = document.createElement("div");
     list.className = "grid";
-    const upcoming = games.filter(
-      ([date, , , a, h]) => date >= today && a === null && h === null,
-    );
-    const preview = document.createDocumentFragment();
-    for (const [date, away, home] of upcoming.slice(0, 4)) {
-      const tile = action(
-        "",
-        () => {
-          days.value = date;
-          if (!buildDay) days.onchange();
-          switchTab("games");
-        },
-        "previewGame",
-      );
-      tile.append(
-        node(
-          "small",
-          new Date(date + "T12:00:00Z").toLocaleDateString("en-US", {
-            timeZone: "UTC",
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-          }),
-        ),
-      );
-      const time = gameTime({league, date, away, home});
-      tile.append(node("span", time, "gameTime"));
-      for (const team of [away, home]) {
-        const line = node("strong", teamNames[team] || team);
-        line.prepend(node("b", teamInfo(team).code, "clubCode"));
-        tile.append(line);
-      }
-      tile.setAttribute("aria-description", (teamNames[away] || away) + " at " + (teamNames[home] || home) + " · " + date);
-      const game = {league, date, away, home};
-      tile.append(spreadLabel(game));
-      const props = action("Props", () => {
-        const returning = matchGame(chosenGame, game);
-        switchTab("parlay");
-        if (!returning) selectMatch(game);
-        else {
-          $("parlay").classList.remove("reviewMode");
-          $("parlayGames").scrollIntoView({block:"start"});
-        }
-      }, "previewProps");
-      props.setAttribute("aria-label", "Props for " + teamInfo(away).name + " at " + teamInfo(home).name + " on " + date);
-      const fixture = node("div", null, "fixture");
-      fixture.append(tile,props);
-      preview.append(fixture);
-    }
-    if (!upcoming.length) preview.textContent = "No upcoming games listed.";
-    $("gamePreview").replaceChildren(preview);
-    if (propLine.enabled && upcoming.length) loadBooks(false, true);
+    const hasUpcomingGames = matchday.render(league, games, today);
+    if (propLine.enabled && hasUpcomingGames) loadBooks(false, true);
     days.onchange = () => {
       gameDays[league] = days.value;
       list.replaceChildren();
@@ -1222,8 +1213,8 @@ function setPage(page) {
     $("builderLab").open = true;
   }
   const active = page === "profile" ? "research" : page;
-  for (const button of document.querySelectorAll("[data-page]")) {
-    if (button.dataset.page === active)
+  for (const button of document.querySelectorAll("[data-page],#drawer [data-tab]")) {
+    if ((button.dataset.page || button.dataset.tab) === active)
       button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
@@ -1244,10 +1235,12 @@ function setPage(page) {
   document.title = titles[page] + " · PROP EDGE";
 }
 document
-  .querySelectorAll("[data-page]")
+  .querySelectorAll("[data-page],#drawer [data-tab]")
   .forEach((button) => (button.onclick = () => {
-    const page = button.dataset.page;
-    const offset = $(page).classList.contains("active") ? 0 : pageOffsets.get(sport + "/" + page);
+    const page = button.dataset.page || button.dataset.tab;
+    const active = $(page).classList.contains("active");
+    const offset = active ? 0 : pageOffsets.get(sport + "/" + page);
+    if (page === "home" && active && !$("matchdayGame").hidden) matchday.close();
     switchTab(page);
     if (offset) window.scrollTo(0, offset);
   }));
@@ -1488,7 +1481,7 @@ async function profileHistory(p, league, index) {
   };
   $("comparePlayers").onclick = () => {
     const { league, nflData: left } = selectedProfile;
-    const index = directory?.league === league ? directory.index : null;
+    const index = selectedProfile.matchdayIndex || (directory?.league === league ? directory.index : null);
     field.value = "";
     field.placeholder = "Search " + league + " players";
     $("pairVenue").value = "";
