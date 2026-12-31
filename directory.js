@@ -882,7 +882,7 @@ async function openListedProfile(p, league, index, {b, meta, details, team, orig
       team: teamNames[p.last_recorded_team] || p.last_recorded_team,
       position: details,
       league,
-      market: origin?.key || (
+      market: (origin?.page === "home" && !origin.predictions && origin.key) || (
         league === "NBA"
           ? "points"
           : {
@@ -982,7 +982,7 @@ $("playerSearch").addEventListener("keydown", (e) => {
     results.firstElementChild.click();
 });
 $("profileBack").onclick = () => {
-  if (lastPlayer?.page === "home") {
+  if (lastPlayer?.page === "home" && !lastPlayer.predictions) {
     const origin = lastPlayer;
     lastPlayer = null;
     switchTab("home");

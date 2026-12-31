@@ -98,7 +98,7 @@ const matchday = (() => {
       }
     }, "jump matchdayBuilder");
     const head = node("div",null,"matchdayGameHead");
-    head.append(back,builder,heading,meta);
+    head.append(back,builder,heading,meta,spreadLabel(game));
     const input = node("input",null,"search");
     input.type = "search";
     input.placeholder = "Find a player";

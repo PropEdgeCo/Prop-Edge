@@ -291,6 +291,8 @@ for (const league of ["NBA", "NFL"])
           expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         }
         await home.click();
+        await expect(page.locator("#matchdayGame .matchSpread")).toHaveText(expected);
+        await page.locator(".quick [data-page=games]").click();
         await expect(page.locator(".matchState .matchSpread").first()).toHaveText(expected);
         await page.click(".slip");
         const card = page.locator(".slateGame").first();

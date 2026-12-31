@@ -3642,6 +3642,7 @@ body:not([data-league="NFL"]) #tdDaily {display:none}
 #matchdayGame h2 {margin:14px 0 6px}
 .matchdayGameHead {display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 8px}
 .matchdayGameHead p {grid-column:1/-1; margin:0; font-size:13px}
+.matchdayGameHead .matchSpread {grid-column:1/-1; margin:0}
 #matchdayGame .matchdayBack {justify-self:start; padding-left:0}
 #matchdayGame .matchdayBuilder {font-size:13px; justify-self:end}
 .matchdayMarkets, .matchdayFilters {display:flex; flex-wrap:wrap; gap:5px}
