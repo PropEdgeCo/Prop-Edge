@@ -154,7 +154,9 @@ test("research the selected market, add the exact quote and review the slip", as
   await expect(page.locator('#profile .marketRow[aria-expanded="true"]')).toHaveAttribute("data-market", "rebounds");
   await expect(chart.locator(".bars")).toBeVisible();
   // Research comes before the full set of quote controls in the builder journey.
-  expect(await chart.evaluate(el => Boolean(el.nextElementSibling?.classList.contains("tapLines")))).toBe(true);
+  expect(await chart.evaluate((el) => Boolean(
+    el.compareDocumentPosition(document.querySelector("#profile .tapLines")) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ))).toBe(true);
   const add = chart.locator(".chartPick");
   await expect(add).toHaveText("Add Over 7.5 · Fixture -110");
   await add.click();

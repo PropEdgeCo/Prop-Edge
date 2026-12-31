@@ -3990,3 +3990,37 @@ html:has(#miniSlip[open]) {overflow:hidden}
 .simplePropGrid .propColumns .unavailableHit {display:none}
 
 .boardTools .boardBook {width:auto;max-width:38%;min-height:44px;margin:0;padding:5px;color:#f4cf87;font-size:13px}
+
+/* Player research · one chart above the market directory. */
+#profileBody .researchStage {margin:5px 0 11px; scroll-margin-top:86px}
+#profileBody .researchStage .marketDetail {padding:9px 11px; border-color:#333842; border-radius:12px}
+.researchLead {display:grid; gap:2px; margin-bottom:3px}
+.researchLead h2 {margin:0; font:650 25px/1 var(--display); color:#f5f6fa}
+.researchLead .researchReference {color:#ffd17a; font-size:12px}
+.researchStage .marketDetail .ranges {margin:6px 0 4px}
+.researchStage .ranges button {min-height:44px}
+#profileBody .researchPlot .history {margin:4px 0}
+.researchStage .researchPlot .bars {height:clamp(93px,17svh,150px)}
+.researchStage .researchPlot .history small {display:block; min-height:1.4em; margin:0 0 3px}
+.researchCounts {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin:6px 0}
+.researchCounts > div {
+  display:flex; justify-content:space-between; align-items:center; gap:3px;
+  padding:5px 7px; background:#20232a; border-radius:6px;
+  font:650 12px/1.4 var(--face); font-variant-numeric:tabular-nums;
+}
+.researchCounts strong {color:#ffda92}
+.researchStage .marketDetail .sampleSummary {margin:4px 0; font-size:12px}
+.researchStage .marketDetail details {margin:6px 0}
+.researchStage .marketDetail summary {min-height:44px; align-content:center}
+.researchStage .marketDetail input.search {width:100%; min-height:44px; font-size:16px}
+.researchStage .marketDetail .quoteSearchStatus:empty {display:none}
+.researchStage .marketDetail .splitFilter button {min-height:44px}
+#profile:has(.researchStage) #profileHero {margin:1px 0; padding:2px 0}
+#profile:has(.researchStage) #profileHero h1 {font-size:clamp(27px,6vw,40px)}
+#profile:has(.researchStage) #profileHero p {margin:2px 0}
+#profile:has(.researchStage) #profileTabs {margin-bottom:4px}
+.researchStage .featureLinks {margin:7px 0 5px}
+@media (max-height:670px) and (max-width:520px) {
+  #profileBody .researchPlot .history {padding:6px}
+  .researchStage .researchPlot .bars {height:98px}
+}

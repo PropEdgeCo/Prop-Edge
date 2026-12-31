@@ -362,7 +362,9 @@ function renderMarkets(profile, root) {
   }
   const empty = node("p", "No matching props. Try another stat.", "muted");
   empty.setAttribute("role", "status");
-  root.append(feature, field, empty);
+  const stage = node("section", null, "researchStage");
+  stage.setAttribute("aria-label", "Selected market research");
+  root.append(stage, field, empty);
   const head = node("div", null, "marketTitle");
   head.append(
     modeControl(root),
@@ -537,9 +539,8 @@ function renderMarkets(profile, root) {
               filters.picks.set(key, quote);
               paint(quote);
               if (opened === key) {
-                const ref = root.querySelector(".marketDetail select");
-                ref.value = String(offers.indexOf(quote));
-                ref.onchange();
+                row.referenceOffer = quote;
+                expand(key, false);
               }
             },
             initial,
@@ -597,48 +598,36 @@ function renderMarkets(profile, root) {
     }
   }
   updateBookButtons();
-  function expand(key, shortcut = false) {
-    const { row, offers, paint } = rows.get(key);
-    if (rows.get(key).card.hidden) {
-      filters.all = true;
-      filters.query = "";
-      filter();
+  function expand(key, reveal = true) {
+    const { row, offers, paint, preferred } = rows.get(key);
+    if (opened !== key || row.referenceOffer) {
+      if (opened) rows.get(opened).row.setAttribute("aria-expanded", "false");
+      for (const chip of feature.querySelectorAll("[data-stat]"))
+        chip.setAttribute("aria-pressed", String(chip.dataset.stat === key));
+      opened = profile.market = key;
+      row.setAttribute("aria-expanded", "true");
+      const detail = node("div", null, "marketDetail");
+      const focusedMarket = feature.contains(document.activeElement) ? document.activeElement : null;
+      stage.replaceChildren(detail);
+      marketDetail(
+        d, key, logs, offers, detail,
+        (quote) => {
+          paint(quote);
+          if (quote) {
+            const state = rows.get(key);
+            state.preferred = quote;
+            filters.picks.set(key, quote);
+            state.buttons?.showQuote(quote);
+          }
+        },
+        row.referenceOffer || preferred,
+        filters, feature,
+      );
+      focusedMarket?.focus({preventScroll:true});
+      delete row.referenceOffer;
     }
-    const same = opened === key;
-    for (const chip of feature.querySelectorAll("[data-stat]"))
-      chip.setAttribute("aria-pressed", String(chip.dataset.stat === key && (!same || shortcut)));
-    if (opened) {
-      const old = rows.get(opened);
-      old.row.setAttribute("aria-expanded", "false");
-      old.paint(old.preferred);
-      root.querySelector(".marketDetail").remove();
-      opened = null;
-    }
-    if (same && !shortcut) return;
-    opened = profile.market = key;
-    row.setAttribute("aria-expanded", "true");
-    const detail = node("div", null, "marketDetail");
-    const anchor = lastPlayer?.page === "parlay" ? row : rows.get(key).buttons || row;
-    anchor.after(detail);
-    marketDetail(
-      d,
-      key,
-      logs,
-      offers,
-      detail,
-      (quote) => {
-        paint(quote);
-        if (quote) {
-          const state = rows.get(key);
-          state.preferred = quote;
-          filters.picks.set(key, quote);
-          state.buttons?.showQuote(quote);
-        }
-      },
-      row.referenceOffer || rows.get(key).preferred,
-    );
-    delete row.referenceOffer;
-    row.scrollIntoView({ block: "start" });
+    if (reveal && stage.getBoundingClientRect().top < 80)
+      stage.scrollIntoView({block:"start"});
   }
   const short = {
     points_rebounds_assists: "PRA", threes: "3PM", passing_yards: "Pass yds",
@@ -660,7 +649,7 @@ function renderMarkets(profile, root) {
   root.append(ehr.shortcut(profile.league, "Projection guide →"));
   feature.append(toggle);
   filter();
-
+  expand(rows.has(profile.market) ? profile.market : featuredKeys[0] || order[0], false);
 }
 function quoteLabel(q) {
   return (
@@ -674,14 +663,19 @@ function quoteLabel(q) {
       : " (" + (q.price > 0 ? "+" : "") + q.price + ")")
   );
 }
-function marketDetail(d, key, logs, offers, detail, paint, reference) {
+function marketDetail(d, key, logs, offers, detail, paint, reference, filters, feature) {
   const controls = node("div", null, "ranges");
-  const metrics = node("div");
+  const lead = node("div", null, "researchLead");
+  const line = node("small", null, "researchReference");
+  lead.append(node("h2", marketLabel(key)), line);
+  const metrics = node("div", null, "researchPlot");
+  const notes = node("div", null, "researchNotes");
   const cutoff = d.context?.fixtures?.[0]?.[0] || d.season + "-08-01";
   const season = logs.filter((g) => g.date >= cutoff);
   const windows = [5, 10, 15].map((n) => ["L" + n, logs.slice(0, n)]);
   windows.push(["Season", season]);
-  let active = Math.max(0, $("startRange").selectedIndex);
+  let active = filters.window ?? Math.max(0, $("startRange").selectedIndex);
+  if (!windows[active][1].length) active = 0;
   const selectors = [];
   const origin = lastPlayer?.page === "parlay" && lastPlayer.quote ? lastPlayer : null;
   let chartPick;
@@ -699,36 +693,61 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
     }
     detail.append(actions);
   }
+  detail.append(lead, controls, metrics, feature);
   if (offers.length) {
     const now = Date.now();
     const count = new Set(offers.filter(q => Date.parse(q.updatedAt) <= now &&
       now < Date.parse(q.expiresAt)).map(q => q.bookId || q.book)).size;
     const books = disclosure("Compare books · " +
       (count ? count + " current" : "last verified only"));
+    const field = node("input", null, "search");
+    field.type = "search";
+    field.placeholder = "Search books or lines";
+    field.setAttribute("aria-label", field.placeholder);
+    const results = node("small", null, "muted quoteSearchStatus");
+    results.setAttribute("role", "status");
+    books.append(field, results);
     for (const title of ["Reference line", "Compare with", "Third line"]) {
       const select = node("select", null, "search");
       select.setAttribute("aria-label", title);
-      if (selectors.length) select.add(new Option("No comparison", ""));
-      for (const alt of [false, true]) {
-        const group = node("optgroup");
-        group.label = alt ? "Alternate lines" : "Main lines";
-        offers.forEach((q, i) => {
-          if (!!q.alternate === alt)
-            group.append(
-              new Option(
-                quoteLabel(q) + (bestPrice(q, offers) ? " · Best price" : ""),
-                String(i),
-              ),
-            );
-        });
-        if (group.children.length) select.append(group);
-      }
       select.onchange = draw;
       selectors.push(select);
       const label = node("label", title);
       label.append(select);
       books.append(label);
     }
+    const entries = offers.map((q, i) => {
+      const label = quoteLabel(q);
+      return {q, value:String(i), terms:normalize(label),
+        text:label + (bestPrice(q, offers) ? " · Best price" : "")};
+    });
+    function filterQuotes(term, selections) {
+      const matching = entries.filter(({terms}) => terms.includes(term));
+      results.textContent = term ? matching.length + " matching offers" : "";
+      selectors.forEach((select, index) => {
+        const selected = selections[index];
+        const visible = entries.filter(({terms, value}) =>
+          value === selected || terms.includes(term),
+        );
+        select.replaceChildren();
+        if (index) select.add(new Option("No comparison", ""));
+        for (const alt of [false, true]) {
+          const group = node("optgroup");
+          group.label = alt ? "Alternate lines" : "Main lines";
+          for (const {q, value, text} of visible) {
+            if (!!q.alternate === alt) group.append(new Option(text, value));
+          }
+          if (group.children.length) select.append(group);
+        }
+        if (selected != null) select.value = selected;
+      });
+    }
+    const initialIndex = reference ? offers.indexOf(reference) : 0;
+    filterQuotes("", [String(Math.max(0, initialIndex)), "", ""]);
+    field.oninput = () => {
+      filterQuotes(normalize(field.value.trim()), selectors.map(s => s.value));
+      draw();
+    };
     if (d.propEvent.away)
       books.append(
         node(
@@ -744,12 +763,11 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
             ].join(" / "),
         ),
       );
-    if (reference) selectors[0].value = String(offers.indexOf(reference));
     detail.append(books);
   }
   windows.forEach(([label], i) => {
     const b = action(label, () => {
-      active = i;
+      filters.window = active = i;
       draw();
     });
     b.disabled = !windows[i][1].length;
@@ -768,7 +786,7 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
     if (!windows[active][1].length) active = 0;
     draw();
   });
-  detail.append(split, controls, metrics);
+  detail.append(split, notes);
   function draw() {
     const [windowName, games] = windows[active];
     const used = new Set();
@@ -795,7 +813,9 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
       b.setAttribute("aria-pressed", String(active === i)),
     );
     const eligible = games.filter((g) => Number.isFinite(g.stats[key]));
+    line.textContent = ref ? quoteLabel(ref) : "Recorded games · no book line";
     metrics.replaceChildren();
+    notes.replaceChildren();
     const projected=lineModel.project(lineModel.history(logs),key,cutoff,ref?.format,lineModel.context(d,selectedProfile.league));
     const projectionNotes = document.createDocumentFragment();
     if (!picked.length || Number.isFinite(projected.estimate))
@@ -809,9 +829,13 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
         projectionNotes.append(link);
       }
     }
-    if (!chartPick || !eligible.length) metrics.append(projectionNotes);
+    if (projectionNotes.childNodes.length) {
+      const forecast = Number.isFinite(projected.estimate)
+        ? "PE Projection · " + lineModel.fmt(projected.estimate)
+        : "PE Projection details";
+      notes.append(disclosure(forecast, projectionNotes));
+    }
     if (!eligible.length) {
-      for (const q of picked) metrics.append(node("p", quoteLabel(q)));
       metrics.append(node("p", "No recorded values in this window."));
       return;
     }
@@ -823,25 +847,24 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
         "Avg " + average(eligible.map((g) => g.stats[key])).toFixed(2),
       ),
     );
+    plotHistory(d, key, metrics, ref?.line, games, ...others.map((q) => q.line));
+    if (ref) {
+      const counts = node("div", null, "researchCounts");
+      counts.setAttribute("role", "group");
+      const side = ref.format ? sideLabel(ref) : ref.side;
+      counts.setAttribute("aria-label", "Historical " + side + " counts, including pushes in the sample");
+      for (const [label, sample] of windows.slice(0, 3)) {
+        const result = grades(sample, key, ref.line);
+        const value = result.n ? result[ref.side] + "/" + result.n : "—";
+        const item = node("div");
+        item.append(node("span", label), node("strong", value));
+        counts.append(item);
+      }
+      metrics.append(counts);
+    } else metrics.append(node("small", "No sportsbook line · hit rates unavailable", "muted"));
     metrics.append(caption);
     const last = eligible[0].date;
-    if (last)
-      metrics.append(
-        node("small", "Last recorded game · " + last, "muted lastRecorded"),
-      );
-    if (!ref)
-      metrics.append(
-        node("small", "No sportsbook line · hit rates unavailable"),
-      );
-    plotHistory(
-      d,
-      key,
-      metrics,
-      ref?.line,
-      games,
-      ...others.map((q) => q.line),
-    );
-    if (chartPick) metrics.append(projectionNotes);
+    if (last) notes.prepend(node("small", "Last recorded game · " + last, "muted lastRecorded"));
     for (const q of picked) {
       const c = grades(games, key, q.line);
       const label = node("div", null, "gradeLine");
@@ -881,14 +904,14 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
         );
         label.append(use);
       }
-      metrics.append(label);
+      notes.append(label);
     }
     for (const other of others) {
       const changed = eligible.filter(
         (g) =>
           grade(g.stats[key], ref.line) !== grade(g.stats[key], other.line),
       ).length;
-      metrics.append(
+      notes.append(
         node(
           "p",
           quoteLabel(other) +
@@ -934,13 +957,13 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
         ),
       );
     }
-    metrics.append(workload);
-    metrics.append(edgeBreakdown(games, key, ref, windowName, venue));
+    notes.append(workload);
+    notes.append(edgeBreakdown(games, key, ref, windowName, venue));
     if (ref) {
       offerActions(
         d,
         key,
-        metrics,
+        notes,
         ref,
         eligible,
         venue === "All" ? windowName : venue + " " + windowName,
@@ -949,7 +972,7 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
         { ...d, games: filteredLogsForMarket },
         key,
         ref.line,
-        metrics,
+        notes,
         ref.format,
       );
     }
@@ -965,13 +988,13 @@ function marketDetail(d, key, logs, offers, detail, paint, reference) {
       tests,
     );
     history.classList.add("historyTest");
-    metrics.append(history);
-    metrics.append(readingGuide(key, ref));
+    notes.append(history);
+    notes.append(readingGuide(key, ref));
     if (researchMode === "Advanced")
       for (const item of [
         history,
         workload,
-        metrics.querySelector(".edgeBreakdown"),
+        notes.querySelector(".edgeBreakdown"),
       ])
         item.open = true;
   }

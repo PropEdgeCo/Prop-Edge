@@ -558,3 +558,9 @@ The board script now classifies scheduled windows for both Actions and the money
 Home now opens a direct matchup view with both rosters, common markets, and a route to the existing game prop board. The matchup uses the published roster index and preserves team, query, market, scroll and focus on in-app Back. It opens history before waiting for sportsbook prices. Home and drawer navigation share scroll restoration, and the old homepage player and Scores & odds shortcuts are consolidated into the existing navigation.
 
 Pages shell v74 follows approval. This PR has no Worker or schedule changes. Phase 2 research layout work is separate. The draft PR records offline baseline and candidate timings, phone and desktop screenshots, and fixture-based coverage.
+
+## Player research mobile experience, Phase 2
+
+The profile opens a chart for the selected market. Market and line changes use the same chart area, and the selected time window carries across markets. Historical L5, L10 and L15 counts use only recorded values and keep pushes in the sample. The book panel searches posted offers and alternate thresholds while retaining exact selected lines. Projection details stay separate from historical counts.
+
+The v75 Pages shell follows approval. Phase 1 v74 was verified live against merge 1dfed9111. Phase 2 preserves the existing providers and slip flows. The draft PR records offline phone and desktop measurements and verification.

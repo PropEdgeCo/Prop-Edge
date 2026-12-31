@@ -145,3 +145,46 @@ test("Matchday history renders while the price feed is pending and survives fail
   await page.getByRole("button",{name:"← Matchup"}).click();
   await expect(page.locator("#matchdayGame").getByRole("button",{name:/Josh Allen/})).toBeFocused();
 });
+
+
+test("research chart opens above the market list and searches exact book lines in place",async({page})=>{
+  await page.setViewportSize({width:320,height:700});
+  await page.route("**/data/*-lines.html",r=>r.fulfill({body:""}));
+  await page.goto("/");
+  await page.locator("#homeSearch").fill("Josh Allen");
+  await page.locator("#homeMatches .playerLink").first().click();
+  const chart = page.locator("#profile.active .researchStage .marketDetail");
+  await expect(chart.getByRole("heading",{name:"Passing yards"})).toBeVisible();
+  await expect(chart.locator(".barScroll")).toBeInViewport();
+  await expect(chart.locator(".researchCounts")).toHaveCount(0);
+  const projected = chart.getByText("PE Projection details",{exact:true});
+  await expect(projected.or(chart.getByText(/^PE Projection · /)).first()).toBeVisible();
+
+  await offers(page,[
+    {line:220.5,book:"Main Fixture"},
+    {line:224.5,book:"Second Fixture",alternate:true},
+    {line:230.5,book:"Third Fixture",alternate:true},
+    {line:70.5,book:"Main Fixture",market:"rushing_yards"},
+  ]);
+  const expected = await page.evaluate(() => [5,10,15].map(size => {
+    const games = selectedProfile.nflData.games.filter(g => g.season_type === "REG").slice(0,size);
+    const {Over,n} = grades(games,"passing_yards",220.5);
+    return n ? Over + "/" + n : "—";
+  }));
+  await expect(chart.locator(".researchCounts strong")).toHaveText(expected);
+  const stage = await page.locator(".researchStage").elementHandle();
+  await chart.getByText(/Compare books ·/).click();
+  await chart.getByLabel("Search books or lines").fill("224.5");
+  const reference = chart.getByLabel("Reference line");
+  await expect(reference.locator("option")).toHaveText([/Main Fixture/,/Second Fixture/]);
+  await expect(chart.locator(".quoteSearchStatus")).toHaveText("1 matching offers");
+  await reference.selectOption("1");
+  await expect(chart.locator(".researchReference")).toContainText("Over 224.5");
+  await chart.locator(".ranges").getByRole("button",{name:"L10"}).click();
+  await expect(chart.locator(".bars button")).toHaveCount(10);
+  await page.locator('.featureLinks [data-stat="rushing_yards"]').click();
+  await expect(chart.getByRole("heading",{name:"Rushing yards"})).toBeVisible();
+  await expect(chart.locator(".ranges [aria-pressed=true]")).toHaveText("L10");
+  expect(await stage.evaluate(el=>el.isConnected)).toBe(true);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
