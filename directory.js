@@ -304,15 +304,22 @@ const recentIndexes = new Map();
 async function localJSON(path, fresh=false) {
   if (!globalThis.structuredClone || !/^(?:nba|nfl)\//.test(path))
     return fetchLocal(path);
-  const reusable = ["nba/index","nfl/roster","nfl/context","nfl/profiles/index"].includes(path);
+  const profile = /^(?:nba\/\d+|nfl\/profiles\/\d{2}-\d+)$/.test(path);
+  const reusable = profile ||
+    ["nba/index","nfl/roster","nfl/context","nfl/profiles/index"].includes(path);
   if (fresh) recentIndexes.delete(path);
   const saved = recentIndexes.get(path);
   const now = Date.now();
   if (saved && saved.at <= now && now-saved.at < 30000) return structuredClone(saved.data);
   if (!indexReads.has(path)) {
     const read = fetchLocal(path).then(data=>{
-      if (reusable && Array.isArray(path==="nfl/context" ? data.fixtures : data.players))
-        recentIndexes.set(path,{at:now,data});
+      const rows = profile ? (Array.isArray(data) ? data : data.games) :
+        path === "nfl/context" ? data.fixtures : data.players;
+      if (reusable && Array.isArray(rows)) {
+        if (recentIndexes.size >= 16 && !recentIndexes.has(path))
+          recentIndexes.delete(recentIndexes.keys().next().value);
+        recentIndexes.set(path, {at:now,data});
+      }
       return data;
     }).finally(()=>indexReads.delete(path));
     indexReads.set(path,read);
@@ -859,7 +866,7 @@ async function openListedProfile(p, league, index, {b, meta, details, team, orig
   try {
     // The roster can remain open across a Pages publication. Retry a
     // generation mismatch once with a matching directory and player.
-    const d = await profileHistory(p, league, index).catch(error => {
+    const d = await profileHistory(p, league, index, origin?.page === "home" && !origin.quote).catch(error => {
       if (error.name !== "HistoryMismatch") throw error;
       return latestHistory(league, p.id, p.last_recorded_team, index.season);
     });
@@ -873,7 +880,9 @@ async function openListedProfile(p, league, index, {b, meta, details, team, orig
         e.offers.some((q) => q.player === p.id && q.team === d.lastTeam),
     );
     const pendingBooks = loadBooks(propLine.want(league, p.id), true);
-    d.propEvent = origin?.matchday ? matchOfferEvent(bookEvent) : matchOfferEvent(await pendingBooks);
+    // Builder-selected exact offers still wait for identity validation. General
+    // research can draw history immediately and attach prices when they arrive.
+    d.propEvent = matchOfferEvent(origin?.quote ? await pendingBooks : bookEvent);
     d.priorOnly = !d.games.some((g) => g.date >= index.season + "-08-01");
     if (token !== request) return;
     lastPlayer = origin || { button: b, scroll: window.scrollY };
@@ -892,7 +901,7 @@ async function openListedProfile(p, league, index, {b, meta, details, team, orig
               TE: "receiving_yards",
             }[p.position] || "def_tackles_solo"),
       nflData: d,
-      ...(origin?.matchday ? {matchdayIndex:index} : {}),
+      ...(origin?.page === "home" ? {researchIndex:index} : {}),
     });
     $("profileBack").textContent =
       "← " + (teamNames[team] || team || "Players");
@@ -948,16 +957,22 @@ async function openListedProfile(p, league, index, {b, meta, details, team, orig
         row.click();
       };
       openMarket();
-      const profile = selectedProfile;
-      pendingBooks.then((books) => {
+    }
+    const activeProfile = selectedProfile;
+    d.historyReady?.then(() => {
+      if (selectedProfile === activeProfile && $("profile").classList.contains("active"))
+        redrawHistory();
+    });
+    if (!origin?.quote) {
+      const profile = activeProfile;
+      pendingBooks.then(books => {
         if (selectedProfile !== profile || !$("profile").classList.contains("active")) return;
         const event = matchOfferEvent(books);
         if (!event || event === d.propEvent) return;
         d.propEvent = event;
-        if (!d.games.length && !$("profileTabs").children.length) {
+        if (!d.games.length && !$("profileTabs").children.length)
           renderProfile("Props");
-          openMarket();
-        } else redrawHistory();
+        else redrawHistory();
       }).catch(() => {});
     }
     rememberPlayer(p, league);
@@ -1440,8 +1455,9 @@ function defenseSheet(panel, teams, league) {
   return panel;
 }
 
-async function profileHistory(p, league, index) {
+async function profileHistory(p, league, index, defer = false, fresh = false) {
   const modelReady = lineModel.load(league);
+  let completeHistory;
   let d = {
     id: p.id,
     name: p.name,
@@ -1450,7 +1466,7 @@ async function profileHistory(p, league, index) {
     retrieved_at: index.retrieved_at,
   };
   if (league === "NBA") {
-    const logs = await localJSON("nba/" + p.id);
+    const logs = await localJSON("nba/" + p.id, fresh);
     if (logs.length !== p.records || logs[0]?.[0] > index.asof)
       throw new DOMException("History changed", "HistoryMismatch");
     d.games = nbaGameLogs(index, logs);
@@ -1460,21 +1476,39 @@ async function profileHistory(p, league, index) {
     d.context = index;
     d.regular_season_summaries = summarize(d.games);
   } else if (p.records !== 0) {
-    d = await localJSON("nfl/profiles/" + p.id);
+    d = await localJSON("nfl/profiles/" + p.id, fresh);
     if (
       d.id !== p.id ||
       d.season !== index.season ||
       d.retrieved_at !== index.retrieved_at
     )
       throw new DOMException("History changed", "HistoryMismatch");
-    await expandNFL(d);
+    if (defer && d.games.length) {
+      // The player file already contains the verified current-season game rows.
+      // Keep a separate result for context and archive enrichment so it cannot
+      // mutate what the chart is reading while the request is in flight.
+      const complete = { ...d, games: d.games.map(game => ({...game, stats:{...game.stats}})) };
+      for (const game of d.games) nflCombinations(game.stats);
+      d.regular_season_summaries = summarize(d.games.filter(game => game.season_type === "REG"));
+      completeHistory = expandNFL(complete);
+    } else await expandNFL(d);
   } else if (p.previous) {
     await expandNFL(d);
     if (d.games.length) d.period = String(index.season - 1);
   }
   d.lastTeam = p.last_recorded_team;
   d.historyChecked = Date.now();
-  await modelReady;
+  if (defer && d.games.length) {
+    d.historyReady = Promise.all([modelReady, completeHistory])
+      .then(([, enriched]) => {
+        if (enriched) {
+          for (const key of ["context", "games", "period", "regular_season_summaries"])
+            d[key] = enriched[key];
+        }
+      })
+      .catch(() => { d.historyError = true; })
+      .finally(() => { delete d.historyReady; });
+  } else await modelReady;
   return d;
 }
 
@@ -1491,7 +1525,7 @@ async function profileHistory(p, league, index) {
   };
   $("comparePlayers").onclick = () => {
     const { league, nflData: left } = selectedProfile;
-    const index = selectedProfile.matchdayIndex || (directory?.league === league ? directory.index : null);
+    const index = selectedProfile.researchIndex || (directory?.league === league ? directory.index : null);
     field.value = "";
     field.placeholder = "Search " + league + " players";
     $("pairVenue").value = "";
@@ -1662,7 +1696,7 @@ async function latestHistory(league, id, team, season) {
   }
   if (!player || player.last_recorded_team !== team || index.season !== season)
     throw Error();
-  return profileHistory(player, league, index);
+  return profileHistory(player, league, index, false, true);
 }
 
 async function checkHistory(profile) {
@@ -1692,18 +1726,46 @@ async function checkHistory(profile) {
 }
 
 function redrawHistory() {
-  const tab = $("profileTabs").querySelector('[aria-pressed="true"]')?.textContent;
+  const tabs = $("profileTabs");
+  const tab = tabs.querySelector('[aria-pressed="true"]')?.textContent;
   if (!tab) return;
   const root = $("profileBody");
   const y = scrollY;
+  const active = document.activeElement;
+  const focusRoot = root.contains(active) ? root : tabs.contains(active) ? tabs : null;
+  const focusKey = element => [
+    element.tagName,
+    element.getAttribute("aria-label") || element.dataset.stat || element.dataset.market ||
+      (element.tagName === "SUMMARY" && element.parentElement.dataset.researchPanel) ||
+      (element.classList.contains("refreshLines") ? "refresh" : element.textContent),
+  ].join("/");
+  const key = focusRoot && focusKey(active);
+  const caret = focusRoot && active instanceof HTMLInputElement ? active.selectionStart : null;
+  const selectionEnd = caret === null ? null : active.selectionEnd;
+  const panels = new Map([...root.querySelectorAll(".marketDetail details[data-research-panel]")]
+    .map(panel => [panel.dataset.researchPanel, panel.open]));
   const market = root.querySelector('.marketRow[aria-expanded="true"]')?.dataset.market;
   const filters = [".splitFilter", ".ranges"].map(group =>
     [group, root.querySelector(group+' [aria-pressed="true"]')?.textContent]);
   renderProfile(tab);
   if (market) {
-    [...root.querySelectorAll(".marketRow")].find(row => row.dataset.market === market)?.click();
-    for (const [group, value] of filters)
-      [...root.querySelectorAll(group+" button")].find(b => b.textContent === value)?.click();
+    const row = [...root.querySelectorAll(".marketRow")].find(item => item.dataset.market === market);
+    if (row && row.getAttribute("aria-expanded") !== "true") row.click();
+    for (const [group, value] of filters) {
+      const button = [...root.querySelectorAll(group + " button")].find(b => b.textContent === value);
+      if (button && button.getAttribute("aria-pressed") !== "true") button.click();
+    }
+    // Keep shared research disclosures open by purpose, even if a provider adds
+    // a quote comparison or an old quote can no longer be selected.
+    for (const panel of root.querySelectorAll(".marketDetail details[data-research-panel]"))
+      if (panels.has(panel.dataset.researchPanel)) panel.open = panels.get(panel.dataset.researchPanel);
+  }
+  if (focusRoot) {
+    const target = [...focusRoot.querySelectorAll("button,input,select,summary,a")]
+      .find(element => focusKey(element) === key && !element.closest("[hidden]"));
+    const fallback = root.querySelector('.ranges [aria-pressed="true"]');
+    (target || fallback)?.focus({ preventScroll: true });
+    if (caret !== null && target instanceof HTMLInputElement) target.setSelectionRange(caret, selectionEnd);
   }
   scrollTo({top:y,behavior:"instant"});
 }
