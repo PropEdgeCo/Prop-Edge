@@ -1,5 +1,8 @@
 const { test, expect } = require("@playwright/test");
 const http = require("node:http");
+const { readFileSync } = require("node:fs");
+const cacheVersion = readFileSync(require.resolve("../sw.js"), "utf8")
+  .match(/^const CACHE = "(prop-edge-v\d+)";/m)?.[1];
 
 // A real origin outage still lets WebKit dispatch fetch events to the service
 // worker. WebKit's protocol-level offline switch can stop navigation earlier.
@@ -36,13 +39,13 @@ test("installed Pages shell survives navigation during an origin outage", async 
     // Isolate cache inspection from WebKit's failing socket pool. Compare
     // the same installed entries before and after the disconnected interaction.
     const installedFiles = () =>
-      page.evaluate(async () => {
+      page.evaluate(async name => {
         const names = await caches.keys();
-        const name = "prop-edge-v75";
         if (!names.includes(name)) throw Error("Installed shell missing");
         const cache = await caches.open(name);
         return (await cache.keys()).map((r) => r.url).sort();
-      });
+      }, cacheVersion);
+    expect(cacheVersion).toMatch(/^prop-edge-v\d+$/);
     const before = await installedFiles();
     expect(before).toContain(origin);
     expect(
