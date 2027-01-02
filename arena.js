@@ -89,7 +89,11 @@ async function updatePulse() {
     const p = index.players.find((p) => p.id === id);
     if (!p) continue;
     card.disabled = true;
-    card.append(portrait(id,p.name),node("strong",p.name),node("small","Loading trend…"));
+    const preview = node("div", null, "pulseTitle");
+    const labels = node("div");
+    labels.append(node("strong", p.name), node("small", "Loading trend…"));
+    preview.append(portrait(id, p.name), labels);
+    card.append(preview);
     target.append(card);
     (async () => {
       const data = await histories.get(id);

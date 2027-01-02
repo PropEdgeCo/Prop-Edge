@@ -677,6 +677,10 @@ function marketDetail(d, key, logs, offers, detail, paint, reference, filters, f
   let active = filters.window ?? Math.max(0, $("startRange").selectedIndex);
   if (!windows[active][1].length) active = 0;
   const selectors = [];
+  const comparison = (filters.comparisons ??= new Map()).get(key) || {
+    quotes: [], query: "", open: false,
+  };
+  filters.comparisons.set(key, comparison);
   const origin = lastPlayer?.page === "parlay" && lastPlayer.quote ? lastPlayer : null;
   let chartPick;
   if (origin) {
@@ -710,7 +714,10 @@ function marketDetail(d, key, logs, offers, detail, paint, reference, filters, f
     for (const title of ["Reference line", "Compare with", "Third line"]) {
       const select = node("select", null, "search");
       select.setAttribute("aria-label", title);
-      select.onchange = draw;
+      select.onchange = () => {
+        draw();
+        comparison.quotes = selectors.map(s => s.value === "" ? null : offers[s.value]);
+      };
       selectors.push(select);
       const label = node("label", title);
       label.append(select);
@@ -743,8 +750,18 @@ function marketDetail(d, key, logs, offers, detail, paint, reference, filters, f
       });
     }
     const initialIndex = reference ? offers.indexOf(reference) : 0;
-    filterQuotes("", [String(Math.max(0, initialIndex)), "", ""]);
+    const recalled = comparison.quotes.map(quote => {
+      const index = quote ? offers.findIndex(q => samePick(quote, q)) : -1;
+      return index < 0 ? "" : String(index);
+    });
+    books.open = comparison.open;
+    books.ontoggle = () => { comparison.open = books.open; };
+    field.value = comparison.query;
+    filterQuotes(normalize(field.value.trim()), [
+      recalled[0] || String(Math.max(0, initialIndex)), recalled[1] || "", recalled[2] || "",
+    ]);
     field.oninput = () => {
+      comparison.query = field.value;
       filterQuotes(normalize(field.value.trim()), selectors.map(s => s.value));
       draw();
     };

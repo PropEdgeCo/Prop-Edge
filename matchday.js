@@ -41,7 +41,7 @@ const matchday = (() => {
       if (date !== day) continue;
       if (date !== today && (awayScore !== null || homeScore !== null)) continue;
       const game = {league, date, away, home};
-      const tile = action("", () => open(game,tile), "previewGame");
+      const tile = action("", () => appHistory.transition(() => open(game,tile)), "previewGame");
       const final = [awayScore, homeScore].every(score => Number.isInteger(score) && score >= 0);
       const meta = node("span",null,"matchdayMeta");
       meta.append(node("span",gameTime(game),"gameTime"));
@@ -69,7 +69,10 @@ const matchday = (() => {
     selected = view;
     overview.hidden = true;
     panel.hidden = false;
-    const back = action("‹ Matchday", () => close(true), "jump matchdayBack");
+    const back = action("‹ Matchday", () => {
+      if (!appHistory.back(state => state.page === "home" && !state.matchday?.view))
+        appHistory.transition(() => close(true));
+    }, "jump matchdayBack");
     const heading = node("h1",teamName(away) + " at " + teamName(home));
     heading.id = "matchdayGameTitle";
     heading.tabIndex = -1;
@@ -171,5 +174,14 @@ const matchday = (() => {
 
   for (const button of document.querySelectorAll(".tab"))
     button.addEventListener("click", () => { if (selected && selected.game.league !== sport) close(); });
-  return {close,render};
+  return {
+    close, render,
+    capture: () => ({ view: selected, children: [...panel.childNodes] }),
+    restore({ view, children }) {
+      selected = view;
+      panel.replaceChildren(...children);
+      panel.hidden = !view;
+      overview.hidden = !!view;
+    },
+  };
 })();
