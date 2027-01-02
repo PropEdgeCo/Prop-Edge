@@ -10,7 +10,7 @@ self.addEventListener("install", (e) => {
           "./index.html",
           "./research.js?v=58",
           "./arena.js?v=74",
-          "./arena.css?v=75",
+          "./arena.css?v=76",
           "./assets/teko.ttf",
           "./assets/manrope.ttf",
           "./assets/barlow-bold.ttf",

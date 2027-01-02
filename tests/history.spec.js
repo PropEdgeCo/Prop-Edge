@@ -6,7 +6,8 @@ test.beforeEach(async ({ page }) => {
     ? route.continue() : route.abort());
 });
 
-test("native history restores the Matchday market and player chart", async ({ page }) => {
+test("native history restores the Matchday market and player chart", async ({ page, hasTouch }) => {
+  const press = locator => hasTouch ? locator.tap() : locator.click();
   const date = new Date().toLocaleDateString("sv-SE", { timeZone: "America/New_York" });
   await page.route("**/data/nfl/board.json", route => route.fulfill({
     json: [[date, "CHI", "BUF", null, null, "20:15"]],
@@ -14,19 +15,19 @@ test("native history restores the Matchday market and player chart", async ({ pa
   await page.goto("/");
   const active = page.locator(".content.active");
   const matchday = page.locator("#matchdayGame");
-  await page.locator(".previewGame").first().click();
+  await press(page.locator(".previewGame").first());
   const market = matchday.getByRole("button", { name: /Passing yards|Points/i }).first();
-  await market.click();
+  await press(market);
   const input = matchday.getByRole("searchbox");
   const player = matchday.getByRole("button", { name: /Josh Allen/ });
   await expect(player).toBeVisible();
   const query = (await player.locator("span").innerText()).trim();
   await input.fill(query);
-  await player.click();
+  await press(player);
   await expect(active).toHaveId("profile");
   const chart = page.locator("#profileBody");
   const range = chart.getByRole("button", { name: "L10", exact: true }).first();
-  await range.click();
+  await press(range);
   await page.goBack();
   await expect(active).toHaveId("home");
   await expect(matchday).toBeVisible();
@@ -37,15 +38,16 @@ test("native history restores the Matchday market and player chart", async ({ pa
   await expect(range).toHaveAttribute("aria-pressed", "true");
 });
 
-test("sport and tab changes participate in native browser history", async ({ page }) => {
+test("sport and tab changes participate in native browser history", async ({ page, hasTouch }) => {
+  const press = locator => hasTouch ? locator.tap() : locator.click();
   await page.goto("/");
   const tab = name => page.locator(`[data-page=${name}]`).filter({ visible: true }).first();
   const nba = page.locator(".tab[data-sport=NBA]");
   const active = page.locator(".content.active");
-  await tab("games").click();
-  await nba.click();
+  await press(tab("games"));
+  await press(nba);
   await expect(nba).toHaveAttribute("aria-pressed", "true");
-  await tab("projections").click();
+  await press(tab("projections"));
   await page.goBack();
   await expect(active).toHaveId("games");
   await expect(nba).toHaveAttribute("aria-pressed", "true");
