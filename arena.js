@@ -196,12 +196,15 @@ function plotHistory(d, k, out, limit, games, ...lines) {
   for (const [i, g] of sample.entries()) {
     const b = document.createElement("button"),
       value = v[i];
-    const note =
-      g.date +
-      " · vs " +
-      g.opponent +
-      " · " +
-      (Number.isFinite(value) ? compactStat(value) : "Unavailable");
+    const workload = [
+      ["minutes", "min"], ["field_goal_attempts", "shot attempts"], ["attempts", "pass attempts"],
+      ["carries", "carries"], ["targets", "targets"], ["defense_snaps", "defensive snaps"],
+    ].flatMap(([stat, label]) => Number.isFinite(g.stats[stat]) ?
+      [compactStat(g.stats[stat]) + " " + label] : []);
+    const opponent = g.opponent ? (g.venue_side === "away" ? "at " : "vs ") + g.opponent : null;
+    const note = [g.date, opponent,
+      Number.isFinite(value) ? compactStat(value) : "Unavailable", ...workload,
+    ].filter(Boolean).join(" · ");
     b.setAttribute("aria-label", note);
     b.onclick = b.onfocus = b.onmouseenter = () => (label.textContent = note);
     const bar = document.createElement("i");

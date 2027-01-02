@@ -273,6 +273,7 @@ function liveBooks() {
   );
 }
 function refreshBooks() {
+  matchday.refreshLines();
   if (propLine.enabled) drawLabQuotes();
   clearTimeout(expiryWatch);
   drawSchedule();
