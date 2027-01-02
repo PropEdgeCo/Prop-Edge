@@ -304,15 +304,22 @@ const recentIndexes = new Map();
 async function localJSON(path, fresh=false) {
   if (!globalThis.structuredClone || !/^(?:nba|nfl)\//.test(path))
     return fetchLocal(path);
-  const reusable = ["nba/index","nfl/roster","nfl/context","nfl/profiles/index"].includes(path);
+  const profile = /^(?:nba\/\d+|nfl\/profiles\/\d{2}-\d+)$/.test(path);
+  const reusable = profile ||
+    ["nba/index","nfl/roster","nfl/context","nfl/profiles/index"].includes(path);
   if (fresh) recentIndexes.delete(path);
   const saved = recentIndexes.get(path);
   const now = Date.now();
   if (saved && saved.at <= now && now-saved.at < 30000) return structuredClone(saved.data);
   if (!indexReads.has(path)) {
     const read = fetchLocal(path).then(data=>{
-      if (reusable && Array.isArray(path==="nfl/context" ? data.fixtures : data.players))
-        recentIndexes.set(path,{at:now,data});
+      const rows = profile ? (Array.isArray(data) ? data : data.games) :
+        path === "nfl/context" ? data.fixtures : data.players;
+      if (reusable && Array.isArray(rows)) {
+        if (recentIndexes.size >= 16 && !recentIndexes.has(path))
+          recentIndexes.delete(recentIndexes.keys().next().value);
+        recentIndexes.set(path, {at:now,data});
+      }
       return data;
     }).finally(()=>indexReads.delete(path));
     indexReads.set(path,read);
@@ -859,7 +866,7 @@ async function openListedProfile(p, league, index, {b, meta, details, team, orig
   try {
     // The roster can remain open across a Pages publication. Retry a
     // generation mismatch once with a matching directory and player.
-    const d = await profileHistory(p, league, index).catch(error => {
+    const d = await profileHistory(p, league, index, origin?.page === "home" && !origin.quote).catch(error => {
       if (error.name !== "HistoryMismatch") throw error;
       return latestHistory(league, p.id, p.last_recorded_team, index.season);
     });
@@ -951,8 +958,13 @@ async function openListedProfile(p, league, index, {b, meta, details, team, orig
       };
       openMarket();
     }
+    const activeProfile = selectedProfile;
+    d.historyReady?.then(() => {
+      if (selectedProfile === activeProfile && $("profile").classList.contains("active"))
+        redrawHistory();
+    });
     if (!origin?.quote) {
-      const profile = selectedProfile;
+      const profile = activeProfile;
       pendingBooks.then(books => {
         if (selectedProfile !== profile || !$("profile").classList.contains("active")) return;
         const event = matchOfferEvent(books);
@@ -1443,8 +1455,9 @@ function defenseSheet(panel, teams, league) {
   return panel;
 }
 
-async function profileHistory(p, league, index) {
+async function profileHistory(p, league, index, defer = false, fresh = false) {
   const modelReady = lineModel.load(league);
+  let completeHistory;
   let d = {
     id: p.id,
     name: p.name,
@@ -1453,7 +1466,7 @@ async function profileHistory(p, league, index) {
     retrieved_at: index.retrieved_at,
   };
   if (league === "NBA") {
-    const logs = await localJSON("nba/" + p.id);
+    const logs = await localJSON("nba/" + p.id, fresh);
     if (logs.length !== p.records || logs[0]?.[0] > index.asof)
       throw new DOMException("History changed", "HistoryMismatch");
     d.games = nbaGameLogs(index, logs);
@@ -1463,21 +1476,39 @@ async function profileHistory(p, league, index) {
     d.context = index;
     d.regular_season_summaries = summarize(d.games);
   } else if (p.records !== 0) {
-    d = await localJSON("nfl/profiles/" + p.id);
+    d = await localJSON("nfl/profiles/" + p.id, fresh);
     if (
       d.id !== p.id ||
       d.season !== index.season ||
       d.retrieved_at !== index.retrieved_at
     )
       throw new DOMException("History changed", "HistoryMismatch");
-    await expandNFL(d);
+    if (defer && d.games.length) {
+      // The player file already contains the verified current-season game rows.
+      // Keep a separate result for context and archive enrichment so it cannot
+      // mutate what the chart is reading while the request is in flight.
+      const complete = { ...d, games: d.games.map(game => ({...game, stats:{...game.stats}})) };
+      for (const game of d.games) nflCombinations(game.stats);
+      d.regular_season_summaries = summarize(d.games.filter(game => game.season_type === "REG"));
+      completeHistory = expandNFL(complete);
+    } else await expandNFL(d);
   } else if (p.previous) {
     await expandNFL(d);
     if (d.games.length) d.period = String(index.season - 1);
   }
   d.lastTeam = p.last_recorded_team;
   d.historyChecked = Date.now();
-  await modelReady;
+  if (defer && d.games.length) {
+    d.historyReady = Promise.all([modelReady, completeHistory])
+      .then(([, enriched]) => {
+        if (enriched) {
+          for (const key of ["context", "games", "period", "regular_season_summaries"])
+            d[key] = enriched[key];
+        }
+      })
+      .catch(() => { d.historyError = true; })
+      .finally(() => { delete d.historyReady; });
+  } else await modelReady;
   return d;
 }
 
@@ -1665,7 +1696,7 @@ async function latestHistory(league, id, team, season) {
   }
   if (!player || player.last_recorded_team !== team || index.season !== season)
     throw Error();
-  return profileHistory(player, league, index);
+  return profileHistory(player, league, index, false, true);
 }
 
 async function checkHistory(profile) {

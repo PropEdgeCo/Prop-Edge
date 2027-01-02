@@ -72,3 +72,30 @@ test("a successful delayed quote and its expiry preserve the research window, qu
   await expect(page.locator("#home.active")).toBeVisible();
   await expect(page.locator("#homeSearch")).toHaveValue("Josh Allen");
 });
+
+test("verified NFL history renders while matchup context is still loading", async ({page, hasTouch}) => {
+  const press = locator => hasTouch ? locator.tap() : locator.click();
+  await page.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1"
+    ? route.continue() : route.abort());
+  await page.route("**/data/*-lines.html", route => route.fulfill({body:""}));
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route("**/data/nfl/context.json", async route => {
+    await pending;
+    await route.continue();
+  });
+  try {
+    await page.goto("/");
+    await page.locator("#homeSearch").fill("Josh Allen");
+    await press(page.locator("#homeMatches .playerLink").first());
+    const chart = page.locator("#profile.active .marketDetail");
+    await expect(chart.locator(".barScroll")).toBeVisible();
+    await expect(chart.locator(".researchReference")).toContainText("Loading matchup context");
+    await press(chart.getByRole("button", {name:"L10",exact:true}));
+    release();
+    await expect(chart.locator(".researchReference")).not.toContainText("Loading matchup context");
+    await expect(chart.locator(".ranges [aria-pressed=true]")).toHaveText("L10");
+  } finally {
+    release();
+  }
+});

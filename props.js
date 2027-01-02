@@ -442,7 +442,8 @@ function renderMarkets(profile, root) {
       const row = action("", () => expand(key), "propColumns marketRow");
       row.dataset.market = key;
       row.setAttribute("aria-expanded", "false");
-      const estimate = profile.league === "NFL" && designation(d.id,d.lastTeam,d.propEvent || d.selectedGame)?.status === "Out"
+      const estimate = d.historyReady ? { reason: "Loading verified projection data." } :
+        profile.league === "NFL" && designation(d.id,d.lastTeam,d.propEvent || d.selectedGame)?.status === "Out"
         ? {reason:"Reported out · projection unavailable."}
         : lineModel.project(prior,key,seasonStart,offers[0]?.format,lineModel.context(d,profile.league));
       function paint(quote) {
@@ -835,9 +836,12 @@ function marketDetail(d, key, logs, offers, detail, paint, reference, filters, f
     );
     const eligible = games.filter((g) => Number.isFinite(g.stats[key]));
     line.textContent = ref ? quoteLabel(ref) : "Recorded games · no book line";
+    if (d.historyReady && selectedProfile.league === "NFL")
+      line.textContent += " · Loading matchup context";
     metrics.replaceChildren();
     notes.replaceChildren();
-    const projected=lineModel.project(lineModel.history(logs),key,cutoff,ref?.format,lineModel.context(d,selectedProfile.league));
+    const projected = d.historyReady ? { reason: "Loading verified projection data." } :
+      lineModel.project(lineModel.history(logs),key,cutoff,ref?.format,lineModel.context(d,selectedProfile.league));
     const projectionNotes = document.createDocumentFragment();
     if (!picked.length || Number.isFinite(projected.estimate))
       projectionNotes.append(lineModel.card(projected, ref));
