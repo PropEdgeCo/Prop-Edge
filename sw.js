@@ -9,7 +9,7 @@ self.addEventListener("install", (e) => {
           "./",
           "./index.html",
           "./research.js?v=58",
-          "./arena.js?v=74",
+          "./arena.js?v=76",
           "./arena.css?v=76",
           "./assets/teko.ttf",
           "./assets/manrope.ttf",
