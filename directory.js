@@ -1124,7 +1124,7 @@ async function renderBoard() {
             : "Scheduled";
         state.append(node("span", gameTime({ league, date, away, home }), "gameTime"));
         if (!final) state.append(spreadLabel({league,date,away,home}));
-        row.append(state);
+        row.append(state, gameInjuries({league,date,away,home}));
         for (const team of [away, home]) {
           const b = document.createElement("button");
           b.className = "playerLink";
