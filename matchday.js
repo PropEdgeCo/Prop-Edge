@@ -86,6 +86,7 @@ const matchday = (() => {
       const chip = action(label, () => {
         key = key === market ? "" : market;
         for (const b of markets.children) b.setAttribute("aria-pressed", String(b === chip && !!key));
+        filter();
       });
       const stat = marketLabel(market);
       if (label !== stat) chip.setAttribute("aria-label", label + " · " + stat);
@@ -112,6 +113,22 @@ const matchday = (() => {
     for (const id of [away,home]) team.add(new Option(teamName(id),id));
     const filters = node("div",null,"matchdayFilters");
     filters.append(input,team);
+    const moreFilters = disclosure("Player filters");
+    const position = node("select", null, "search");
+    position.setAttribute("aria-label", "Matchup position");
+    position.add(new Option("All positions", ""));
+    const quoted = node("input");
+    quoted.type = "checkbox";
+    const quotedLabel = node("label");
+    quotedLabel.append(quoted, " With current lines");
+    moreFilters.append(position, quotedLabel);
+    const recent = node("input");
+    recent.type = "checkbox";
+    if (league === "NBA") {
+      const recentLabel = node("label");
+      recentLabel.append(recent, " Played in last team listing");
+      moreFilters.append(recentLabel);
+    }
     const results = node("div",null,"matchdayPlayers");
     const status = node("small",null,"muted");
     status.setAttribute("role","status");
@@ -126,18 +143,32 @@ const matchday = (() => {
     function draw() {
       if (!index) return;
       const find = playerFinder(input.value);
-      const matches = pool.filter(p => (!team.value || p.last_recorded_team === team.value) && find(p));
-      results.replaceChildren();
-      status.textContent = matches.length ? matches.length + " players · Last listed team" : "No matching players";
+      const quotedPlayers = quoted.checked ? new Set(liveBooks().filter(offer =>
+        (!key || offer.market === key) && matchGame(quoteEvent(offer), game)
+      ).map(offer => offer.team + "/" + offer.player)) : null;
+      const matches = pool.filter(p => (!team.value || p.last_recorded_team === team.value) &&
+        (!position.value || (p.position || "Other") === position.value) &&
+        (!quotedPlayers || quotedPlayers.has(p.last_recorded_team + "/" + p.id)) &&
+        (!recent.checked || p.playedLastListing === true) && find(p));
+      const visible = matches.slice(0, limit);
+      const signature = visible.map(p => p.id).join(",");
+      status.textContent = matches.length ? matches.length + " players · Last listed team" :
+        quotedPlayers ? "No current lines in this view" : "No matching players";
       more.hidden = matches.length <= limit;
       more.textContent = "Show more players (" + (matches.length - limit) + ")";
-      for (const p of matches.slice(0,limit)) {
+      if (results.dataset.players === signature) return;
+      results.dataset.players = signature;
+      results.replaceChildren();
+      for (const p of visible) {
         const label = node("small",[teamInfo(p.last_recorded_team).code,p.position].filter(Boolean).join(" · "));
         const b = action("", () => openListedProfile(p,league,index,{
           b, meta:label, details:p.position, team:"",
           origin:{page:"home", matchday:true, game, key, button:b, scroll:scrollY},
         }), "matchdayPlayer");
+        b.dataset.player = p.id;
+        b.dataset.team = p.last_recorded_team;
         b.append(node("span",p.name),label);
+        injuryTag(b, designation(p.id, p.last_recorded_team, game));
         decoratePlayer(b,p.id,p.name);
         results.append(b);
       }
@@ -146,8 +177,9 @@ const matchday = (() => {
       limit = initialRows;
       draw();
     }
-    input.oninput = team.onchange = filter;
-    panel.replaceChildren(head,marketHead,markets,node("h2","Players"),filters,status,results,more);
+    input.oninput = team.onchange = position.onchange = quoted.onchange = recent.onchange = filter;
+    view.refreshLines = () => { if (quoted.checked && panel.contains(results)) draw(); };
+    panel.replaceChildren(head,gameInjuries(game),marketHead,markets,node("h2","Players"),filters,moreFilters,status,results,more);
     scrollTo({top:0,behavior:"instant"});
     heading.focus({preventScroll:true});
     async function load() {
@@ -163,6 +195,8 @@ const matchday = (() => {
         const sides = [away,home].map(id => index.players.filter(p => p.last_recorded_team === id).sort(compare));
         pool = Array.from({length:Math.max(...sides.map(list=>list.length))},(_,i) =>
           sides.flatMap(list=>list[i] ? [list[i]] : [])).flat();
+        for (const value of [...new Set(pool.map(p => p.position || "Other"))].sort())
+          position.add(new Option(value, value));
         draw();
       } catch {
         if (selected === view)
@@ -170,18 +204,26 @@ const matchday = (() => {
       }
     }
     load();
+    if (league === "NFL") checkReports();
   }
 
   for (const button of document.querySelectorAll(".tab"))
     button.addEventListener("click", () => { if (selected && selected.game.league !== sport) close(); });
   return {
     close, render,
+    refreshLines: () => selected?.refreshLines(),
     capture: () => ({ view: selected, children: [...panel.childNodes] }),
     restore({ view, children }) {
       selected = view;
       panel.replaceChildren(...children);
       panel.hidden = !view;
       overview.hidden = !!view;
+      if (view) {
+        const reports = panel.querySelector(".matchupReports");
+        showAvailability(reports, view.game.league, { game: view.game });
+        showMatchdayInjuries();
+        view.refreshLines();
+      }
     },
   };
 })();

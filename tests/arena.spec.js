@@ -29,7 +29,12 @@ test("Real photographs and pulse cards open the matching historical charts", asy
     await expect(page.getByLabel("Player metric")).toHaveValue(market);
     await expect(page.locator(".bars button")).toHaveCount(20);
     await page.locator(".bars button").last().click();
-    await expect(page.locator(".history small")).toContainText("vs");
+    const latest = await page.evaluate(() =>
+      selectedProfile.nflData.games.find(game => game.season_type === "REG"));
+    const venue = latest.venue_side === "away" ? "at" : "vs";
+    await expect(page.locator(".history small")).toContainText(
+      latest.date + " · " + venue + " " + latest.opponent,
+    );
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 1,

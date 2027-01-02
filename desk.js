@@ -83,6 +83,23 @@ function rememberPlayer(p, league) {
 }
 async function openRef(ref) {
   const league = ref.league;
+  if (ref.kind === "player" && ref.origin?.page === "home" && !ref.origin.predictions) {
+    const token = ++request;
+    const button = ref.origin.button;
+    const meta = button.querySelector("small, span") || node("small");
+    try {
+      const { index } = await readDirectoryIndex(league);
+      if (token !== request || !$("home").classList.contains("active") || league !== sport) return;
+      const player = index.players.find(p => listingId(p) === ref.id);
+      if (!player) throw Error("Player listing unavailable");
+      return openListedProfile(player, league, index, {
+        b: button, meta, details: player.position, origin: ref.origin,
+      });
+    } catch {
+      if (token === request) meta.textContent = "Listing unavailable · tap to retry";
+      return;
+    }
+  }
   $("playerSearch").value = "";
   navigate("research");
   const pending = openDirectory(league),

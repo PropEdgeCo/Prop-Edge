@@ -7,15 +7,17 @@ const reportSites = {
   ],
 };
 let availability = null,
+  lastReport = null,
+  reportFailed = false,
   reportRequest,
   lastAttempt = 0;
 const reportLifetime = 36 * 3600000;
 
-function parseReport(data, now = Date.now()) {
+function parseReport(data, now = Date.now(), allowStale = false) {
   const age = now - Date.parse(data?.published);
   if (
     data?.league !== "NFL" ||
-    !(age >= 0 && age < reportLifetime) ||
+    !(age >= 0 && (allowStale || age < reportLifetime)) ||
     !Number.isInteger(data.week) ||
     data.week < 1 ||
     data.week > 18 ||
@@ -81,6 +83,26 @@ function reportLink(label, href) {
   a.rel = "noopener noreferrer";
   return a;
 }
+function gameInjuries(game) {
+  const panel = node("details", null, "availability matchupReports");
+  panel.game = game;
+  showAvailability(panel, game.league, { game });
+  return panel;
+}
+
+function injuryTag(element, report) {
+  if (!element) return;
+  element.querySelector(":scope > .injuryTag")?.remove();
+  if (report) element.append(node("small", report.status, "accent injuryTag"));
+}
+
+function showMatchdayInjuries() {
+  const game = $("matchdayGame").querySelector(".matchupReports")?.game;
+  if (!game) return;
+  for (const row of $("matchdayGame").querySelectorAll(".matchdayPlayer"))
+    injuryTag(row, designation(row.dataset.player, row.dataset.team, game));
+}
+
 function showAvailability(el, league, { team, player, game, day } = {}) {
   if (!el || !reportSites[league]) return;
   const [official, news] = reportSites[league];
@@ -124,6 +146,13 @@ function showAvailability(el, league, { team, player, game, day } = {}) {
         "accent",
       ),
     );
+  const stale = league === "NFL" && lastReport &&
+    Date.now() >= Date.parse(lastReport.published) + reportLifetime;
+  if (!list.length) {
+    const status = stale ? "Report stale" :
+      league === "NFL" && reportFailed ? "Feed unavailable" : "Status unverified";
+    summary.append(node("span", status, "muted"));
+  }
   el.replaceChildren(summary);
   if (list.length) {
     const rows = node("div", null, "reportRows");
@@ -155,6 +184,14 @@ function showAvailability(el, league, { team, player, game, day } = {}) {
     );
     caption.append(source);
     el.append(rows, caption);
+  }
+  if (!list.length && stale) {
+    const stamp = new Date(lastReport.published);
+    const time = node("time", stamp.toLocaleString());
+    time.dateTime = stamp.toISOString();
+    const caption = node("small", "Last nflverse release · ");
+    caption.append(time);
+    el.append(caption);
   }
   el.append(
     node(
@@ -200,6 +237,14 @@ function updateReports() {
       player: d,
       game: d.selectedGame || d.propEvent,
     });
+  if (d) {
+    const report = p.league === "NFL" && designation(d.id, d.lastTeam, d.selectedGame || d.propEvent);
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/New_York" });
+    injuryTag($("profileHero").querySelector("p"), report && report.date >= today ? report : null);
+  }
+  for (const panel of document.querySelectorAll(".matchupReports"))
+    showAvailability(panel, panel.game.league, { game: panel.game });
+  showMatchdayInjuries();
 }
 async function checkReports(force = false) {
   if (reportRequest) return reportRequest;
@@ -213,28 +258,37 @@ async function checkReports(force = false) {
   lastAttempt = now;
   reportRequest = (async () => {
     let next;
+    const priorDisplay = lastReport;
+    const failedBefore = reportFailed;
     try {
       const res = await fetch("./data/nfl/injuries.json", {
         cache: "no-store",
         signal: AbortSignal.timeout(6000),
       });
       if (!res.ok) throw Error();
-      next = parseReport(await res.json());
+      const received = parseReport(await res.json(), Date.now(), true);
+      if (!received) throw Error();
+      if (!lastReport || Date.parse(received.published) >= Date.parse(lastReport.published))
+        lastReport = received;
+      next = parseReport(lastReport);
+      reportFailed = false;
     } catch {
       next = parseReport(availability);
+      reportFailed = true;
     }
     const previous = parseReport(availability);
     if (previous && (!next || Date.parse(next.published) < Date.parse(previous.published)))
       next = previous;
-    if (JSON.stringify(next) === JSON.stringify(availability)) return;
+    const changed = JSON.stringify(next) !== JSON.stringify(availability);
     availability = next;
-    updateReports();
+    if (changed || priorDisplay !== lastReport || failedBefore !== reportFailed) updateReports();
+    if (!changed) return;
     refreshBooks();
     if (
       document.querySelector("#profile.active .marketTitle") &&
       selectedProfile?.league === "NFL"
     )
-      renderProfile("Props");
+      redrawHistory();
   })().finally(() => {
     reportRequest = null;
   });

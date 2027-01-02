@@ -4025,3 +4025,29 @@ html:has(#miniSlip[open]) {overflow:hidden}
   #profileBody .researchPlot .history {padding:6px}
   .researchStage .researchPlot .bars {height:98px}
 }
+
+.matchupReports { margin: 6px 0; }
+.matchdayPlayer > .injuryTag, .profileHero .injuryTag {
+  padding: 2px 6px;
+  border: 1px solid #51442c;
+  border-radius: 5px;
+  color: var(--lime2);
+  font-size: .75rem;
+  white-space: nowrap;
+}
+.profileHero .injuryTag { margin-inline-start: 6px; }
+
+#matchdayGame .matchdayFilters + details {
+  margin: 0 0 8px;
+}
+#matchdayGame .matchdayFilters + details > summary,
+#matchdayGame .matchdayFilters + details > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+#matchdayGame .matchdayFilters + details > summary {
+  cursor: pointer;
+  color: var(--lime2);
+}
