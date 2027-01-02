@@ -982,6 +982,9 @@ $("playerSearch").addEventListener("keydown", (e) => {
     results.firstElementChild.click();
 });
 $("profileBack").onclick = () => {
+  if (!lastPlayer?.predictions && appHistory.back(
+    state => state.page === (lastPlayer?.page || "research"), lastPlayer,
+  )) return;
   if (lastPlayer?.page === "home" && !lastPlayer.predictions) {
     const origin = lastPlayer;
     lastPlayer = null;
@@ -1023,12 +1026,13 @@ $("profileBack").onclick = () => {
 // Restore positions for primary navigation only. Explicit search, matchup
 // and player links set their own destination and focus.
 const pageOffsets = new Map();
-const navigate = switchTab;
+const displayPage = switchTab;
+let navigate = displayPage;
 switchTab = function (t) {
   const source = document.querySelector(".content.active")?.id;
   const returning = source === "profile";
   if (source && !returning) pageOffsets.set(sport + "/" + source, scrollY);
-  navigate(t);
+  displayPage(t);
   collapseSlip();
   if (
     t === "research" &&
@@ -1041,7 +1045,7 @@ switchTab = function (t) {
 };
 
 const gameDays = {};
-let buildDay, boardRevision = 0;
+let buildDay, boardLoad, boardRevision = 0;
 async function renderBoard() {
   const revision = ++boardRevision;
   buildDay = null;
@@ -1188,7 +1192,7 @@ async function renderBoard() {
 }
 document
   .querySelectorAll(".tab")
-  .forEach((b) => b.addEventListener("click", renderBoard));
+    .forEach(b => b.addEventListener("click", () => { boardLoad = renderBoard(); }));
 
 function setPage(page) {
   if (
@@ -1234,14 +1238,20 @@ function setPage(page) {
   };
   document.title = titles[page] + " · PROP EDGE";
 }
+function goMatchday() {
+  appHistory.transition(() => {
+    if (!$("matchdayGame").hidden) matchday.close();
+    switchTab("home");
+  });
+}
 document
   .querySelectorAll("[data-page],#drawer [data-tab]")
   .forEach((button) => (button.onclick = () => {
     const page = button.dataset.page || button.dataset.tab;
     const active = $(page).classList.contains("active");
     const offset = active ? 0 : pageOffsets.get(sport + "/" + page);
-    if (page === "home" && active && !$("matchdayGame").hidden) matchday.close();
-    switchTab(page);
+    if (page === "home") goMatchday();
+    else switchTab(page);
     if (offset) window.scrollTo(0, offset);
   }));
 setPage("home");

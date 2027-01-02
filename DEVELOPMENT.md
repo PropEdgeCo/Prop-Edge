@@ -564,3 +564,11 @@ Pages shell v74 follows approval. This PR has no Worker or schedule changes. Pha
 The profile opens a chart for the selected market. Market and line changes use the same chart area, and the selected time window carries across markets. Historical L5, L10 and L15 counts use only recorded values and keep pushes in the sample. The book panel searches posted offers and alternate thresholds while retaining exact selected lines. Projection details stay separate from historical counts. The selected quote’s direct EHR action stays available outside the projection disclosure.
 
 The v75 Pages shell follows approval. Phase 1 v74 was verified live against merge 1dfed9111. Phase 2 preserves the existing providers and slip flows. The draft PR records offline phone and desktop measurements and verification.
+
+## Product experience overhaul, Phase 1
+
+The live v75 shell had no app history entries. Desktop Chromium and emulated iPhone WebKit left the app on native Back after in-app navigation. Two controlled desktop regressions reproduced the failure before edits, one for Matchday → player → chart and one for tab and sport switching.
+
+The v76 candidate adds same-document entries for tabs, sports, Matchday and player profiles. It retains roster and matchup filters, chart range and book comparison state during navigation in the same open app. Profile restoration renders against current offers and reselects exact lines when available. Saved slips and existing price validation remain independent of navigation. Browser history stores only entry numbers. A full reload starts a new session history.
+
+Review the draft's browser evidence before any release. Injuries, research discovery, and the delayed-price and chart timing work belong in subsequent isolated phases. No provider configuration, Worker deployment or production release for this phase.
