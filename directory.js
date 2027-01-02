@@ -873,7 +873,9 @@ async function openListedProfile(p, league, index, {b, meta, details, team, orig
         e.offers.some((q) => q.player === p.id && q.team === d.lastTeam),
     );
     const pendingBooks = loadBooks(propLine.want(league, p.id), true);
-    d.propEvent = origin?.matchday ? matchOfferEvent(bookEvent) : matchOfferEvent(await pendingBooks);
+    // Builder-selected exact offers still wait for identity validation. General
+    // research can draw history immediately and attach prices when they arrive.
+    d.propEvent = matchOfferEvent(origin?.quote ? await pendingBooks : bookEvent);
     d.priorOnly = !d.games.some((g) => g.date >= index.season + "-08-01");
     if (token !== request) return;
     lastPlayer = origin || { button: b, scroll: window.scrollY };
@@ -892,7 +894,7 @@ async function openListedProfile(p, league, index, {b, meta, details, team, orig
               TE: "receiving_yards",
             }[p.position] || "def_tackles_solo"),
       nflData: d,
-      ...(origin?.matchday ? {matchdayIndex:index} : {}),
+      ...(origin?.page === "home" ? {researchIndex:index} : {}),
     });
     $("profileBack").textContent =
       "← " + (teamNames[team] || team || "Players");
@@ -948,16 +950,17 @@ async function openListedProfile(p, league, index, {b, meta, details, team, orig
         row.click();
       };
       openMarket();
+    }
+    if (!origin?.quote) {
       const profile = selectedProfile;
-      pendingBooks.then((books) => {
+      pendingBooks.then(books => {
         if (selectedProfile !== profile || !$("profile").classList.contains("active")) return;
         const event = matchOfferEvent(books);
         if (!event || event === d.propEvent) return;
         d.propEvent = event;
-        if (!d.games.length && !$("profileTabs").children.length) {
+        if (!d.games.length && !$("profileTabs").children.length)
           renderProfile("Props");
-          openMarket();
-        } else redrawHistory();
+        else redrawHistory();
       }).catch(() => {});
     }
     rememberPlayer(p, league);
@@ -1491,7 +1494,7 @@ async function profileHistory(p, league, index) {
   };
   $("comparePlayers").onclick = () => {
     const { league, nflData: left } = selectedProfile;
-    const index = selectedProfile.matchdayIndex || (directory?.league === league ? directory.index : null);
+    const index = selectedProfile.researchIndex || (directory?.league === league ? directory.index : null);
     field.value = "";
     field.placeholder = "Search " + league + " players";
     $("pairVenue").value = "";
@@ -1692,18 +1695,46 @@ async function checkHistory(profile) {
 }
 
 function redrawHistory() {
-  const tab = $("profileTabs").querySelector('[aria-pressed="true"]')?.textContent;
+  const tabs = $("profileTabs");
+  const tab = tabs.querySelector('[aria-pressed="true"]')?.textContent;
   if (!tab) return;
   const root = $("profileBody");
   const y = scrollY;
+  const active = document.activeElement;
+  const focusRoot = root.contains(active) ? root : tabs.contains(active) ? tabs : null;
+  const focusKey = element => [
+    element.tagName,
+    element.getAttribute("aria-label") || element.dataset.stat || element.dataset.market ||
+      (element.tagName === "SUMMARY" && element.parentElement.dataset.researchPanel) ||
+      (element.classList.contains("refreshLines") ? "refresh" : element.textContent),
+  ].join("/");
+  const key = focusRoot && focusKey(active);
+  const caret = focusRoot && active instanceof HTMLInputElement ? active.selectionStart : null;
+  const selectionEnd = caret === null ? null : active.selectionEnd;
+  const panels = new Map([...root.querySelectorAll(".marketDetail details[data-research-panel]")]
+    .map(panel => [panel.dataset.researchPanel, panel.open]));
   const market = root.querySelector('.marketRow[aria-expanded="true"]')?.dataset.market;
   const filters = [".splitFilter", ".ranges"].map(group =>
     [group, root.querySelector(group+' [aria-pressed="true"]')?.textContent]);
   renderProfile(tab);
   if (market) {
-    [...root.querySelectorAll(".marketRow")].find(row => row.dataset.market === market)?.click();
-    for (const [group, value] of filters)
-      [...root.querySelectorAll(group+" button")].find(b => b.textContent === value)?.click();
+    const row = [...root.querySelectorAll(".marketRow")].find(item => item.dataset.market === market);
+    if (row && row.getAttribute("aria-expanded") !== "true") row.click();
+    for (const [group, value] of filters) {
+      const button = [...root.querySelectorAll(group + " button")].find(b => b.textContent === value);
+      if (button && button.getAttribute("aria-pressed") !== "true") button.click();
+    }
+    // Keep shared research disclosures open by purpose, even if a provider adds
+    // a quote comparison or an old quote can no longer be selected.
+    for (const panel of root.querySelectorAll(".marketDetail details[data-research-panel]"))
+      if (panels.has(panel.dataset.researchPanel)) panel.open = panels.get(panel.dataset.researchPanel);
+  }
+  if (focusRoot) {
+    const target = [...focusRoot.querySelectorAll("button,input,select,summary,a")]
+      .find(element => focusKey(element) === key && !element.closest("[hidden]"));
+    const fallback = root.querySelector('.ranges [aria-pressed="true"]');
+    (target || fallback)?.focus({ preventScroll: true });
+    if (caret !== null && target instanceof HTMLInputElement) target.setSelectionRange(caret, selectionEnd);
   }
   scrollTo({top:y,behavior:"instant"});
 }

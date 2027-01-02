@@ -586,3 +586,9 @@ Matchday's compact filters combine team, verified roster position and current of
 The public product materials for Outlier emphasize moving between trends and line comparisons. Props.Cash emphasizes filtered prop research, Linemate accessible analytics, and BettingPros combines research with an odds and bet-management workflow. PropEdge keeps its own matchup-first navigation. Logged-in competitor functionality was not inspected.
 
 Nine focused desktop tests passed, including three taps to the chart in both leagues, primary navigation, exact quote expiry, full market search and verified NFL workload. NBA has no minutes field in the current historical feed, so charts use recorded shot attempts wherever present.
+
+## Product experience overhaul, Phase 4
+
+Home player rows open the chart directly, removing an intermediate directory screen and letting browser Back restore the original search. Verified game logs can render before book prices arrive. Exact selections opened from the builder still wait for verification. A refresh or expiry redraw preserves the current historical market, range, filter text, reference and comparison selections where still present, focus, caret and scroll. Expired quotes remain historical references with their prices removed from the chart. The active slip remains independent.
+
+The exact delayed-success and alternate-expiry regression passed on desktop Chromium and iPhone WebKit. An earlier focused run also passed the installed shell outage test on both browsers after updating its expected cache revision to read the candidate service worker. No source, quota, licensing or transfer configuration changes. Physical devices and native sportsbook prefill remain unverified.

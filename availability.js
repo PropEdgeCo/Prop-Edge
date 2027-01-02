@@ -288,7 +288,7 @@ async function checkReports(force = false) {
       document.querySelector("#profile.active .marketTitle") &&
       selectedProfile?.league === "NFL"
     )
-      renderProfile("Props");
+      redrawHistory();
   })().finally(() => {
     reportRequest = null;
   });

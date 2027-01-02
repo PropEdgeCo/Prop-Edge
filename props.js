@@ -275,7 +275,7 @@ function renderMarkets(profile, root) {
     expiryTimer = setTimeout(
       () => {
         if (selectedProfile === profile && root.querySelector(".marketTitle"))
-          renderProfile("Props");
+          redrawHistory();
       },
       Math.min(2147483647, Math.max(1, deadline - Date.now() + 1)),
     );
@@ -704,6 +704,7 @@ function marketDetail(d, key, logs, offers, detail, paint, reference, filters, f
       now < Date.parse(q.expiresAt)).map(q => q.bookId || q.book)).size;
     const books = disclosure("Compare books · " +
       (count ? count + " current" : "last verified only"));
+    books.dataset.researchPanel = "compare-books";
     const field = node("input", null, "search");
     field.type = "search";
     field.placeholder = "Search books or lines";
@@ -751,7 +752,10 @@ function marketDetail(d, key, logs, offers, detail, paint, reference, filters, f
     }
     const initialIndex = reference ? offers.indexOf(reference) : 0;
     const recalled = comparison.quotes.map(quote => {
-      const index = quote ? offers.findIndex(q => samePick(quote, q)) : -1;
+      const index = quote ? offers.findIndex(q => q.event === quote.event &&
+        q.player === quote.player && q.providerStart === quote.providerStart &&
+        q.price === quote.price && quoteVariant(q) === quoteVariant(quote) &&
+        selectionKey(q) === selectionKey(quote)) : -1;
       return index < 0 ? "" : String(index);
     });
     books.open = comparison.open;
@@ -843,7 +847,9 @@ function marketDetail(d, key, logs, offers, detail, paint, reference, filters, f
       const forecast = Number.isFinite(projected.estimate)
         ? "PE Projection · " + lineModel.fmt(projected.estimate)
         : "PE Projection details";
-      notes.append(disclosure(forecast, projectionNotes));
+      const explanation = disclosure(forecast, projectionNotes);
+      explanation.dataset.researchPanel = "projection";
+      notes.append(explanation);
     }
     for (const q of picked) {
       if (quoteEvent(q) && q.player && q.playerName) {
@@ -974,6 +980,7 @@ function marketDetail(d, key, logs, offers, detail, paint, reference, filters, f
         ),
       );
     }
+    workload.dataset.researchPanel = "workload";
     notes.append(workload);
     notes.append(edgeBreakdown(games, key, ref, windowName, venue));
     if (ref) {
