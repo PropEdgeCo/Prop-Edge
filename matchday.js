@@ -137,7 +137,10 @@ const matchday = (() => {
           b, meta:label, details:p.position, team:"",
           origin:{page:"home", matchday:true, game, key, button:b, scroll:scrollY},
         }), "matchdayPlayer");
+        b.dataset.player = p.id;
+        b.dataset.team = p.last_recorded_team;
         b.append(node("span",p.name),label);
+        injuryTag(b, designation(p.id, p.last_recorded_team, game));
         decoratePlayer(b,p.id,p.name);
         results.append(b);
       }
@@ -147,7 +150,7 @@ const matchday = (() => {
       draw();
     }
     input.oninput = team.onchange = filter;
-    panel.replaceChildren(head,marketHead,markets,node("h2","Players"),filters,status,results,more);
+    panel.replaceChildren(head,gameInjuries(game),marketHead,markets,node("h2","Players"),filters,status,results,more);
     scrollTo({top:0,behavior:"instant"});
     heading.focus({preventScroll:true});
     async function load() {
@@ -170,6 +173,7 @@ const matchday = (() => {
       }
     }
     load();
+    if (league === "NFL") checkReports();
   }
 
   for (const button of document.querySelectorAll(".tab"))
@@ -182,6 +186,11 @@ const matchday = (() => {
       panel.replaceChildren(...children);
       panel.hidden = !view;
       overview.hidden = !!view;
+      if (view) {
+        const reports = panel.querySelector(".matchupReports");
+        showAvailability(reports, view.game.league, { game: view.game });
+        showMatchdayInjuries();
+      }
     },
   };
 })();

@@ -572,3 +572,9 @@ The live v75 shell had no app history entries. Desktop Chromium and emulated iPh
 The v76 candidate adds same-document entries for tabs, sports, Matchday and player profiles. It retains roster and matchup filters, chart range and book comparison state during navigation in the same open app. Profile restoration renders against current offers and reselects exact lines when available. Saved slips and existing price validation remain independent of navigation. Browser history stores only entry numbers. A full reload starts a new session history.
 
 Review the draft's browser evidence before any release. Injuries, research discovery, and the delayed-price and chart timing work belong in subsequent isolated phases. No provider configuration, Worker deployment or production release for this phase.
+
+## Product experience overhaul, Phase 2
+
+Matchday and Games fixture cards use the existing dated injury panel. The builder places it before the market list, and the profile puts it next to the player header. Exact NFL player/team/fixture designations receive compact tags. Old releases retain a source timestamp and cannot set a designation. Missing and failed feeds have explicit status, and NBA remains unverified with an official report link.
+
+A local 390px browser with the committed Jan 2 release displayed 14 Washington–Jacksonville and 10 Kansas City–Los Angeles designations, matching all 24 committed records for that date. See [the browser screenshot](docs/verification/v77/nfl-matchday.png). The existing injury publisher and fresh exact-game filtering remain in use. No extra feed or paid access.
