@@ -193,15 +193,23 @@ function plotHistory(d, k, out, limit, games, ...lines) {
     v.length +
     " · oldest first" +
     (valid.length < v.length ? " · " + valid.length + " recorded" : "");
+  const workloadMetrics = [["minutes", "min"]];
+  if (k.includes("passing")) workloadMetrics.push(["attempts", "pass attempts"]);
+  if (k.includes("rushing")) workloadMetrics.push(["carries", "carries"]);
+  if (k.includes("receiving") || /^(receptions|targets)$/.test(k))
+    workloadMetrics.push(["targets", "targets"]);
+  if (/^def_/.test(k)) workloadMetrics.push(["defense_snaps", "defensive snaps"]);
+  if (k === "threes") workloadMetrics.push(["three_attempts", "three attempts"]);
+  else if (k.includes("points")) workloadMetrics.push(["field_goal_attempts", "shot attempts"]);
   for (const [i, g] of sample.entries()) {
     const b = document.createElement("button"),
       value = v[i];
-    const note =
-      g.date +
-      " · vs " +
-      g.opponent +
-      " · " +
-      (Number.isFinite(value) ? compactStat(value) : "Unavailable");
+    const workload = workloadMetrics.flatMap(([stat, label]) => Number.isFinite(g.stats[stat]) ?
+      [compactStat(g.stats[stat]) + " " + label] : []);
+    const opponent = g.opponent ? (g.venue_side === "away" ? "at " : "vs ") + g.opponent : null;
+    const note = [g.date, opponent,
+      Number.isFinite(value) ? compactStat(value) : "Unavailable", ...workload,
+    ].filter(Boolean).join(" · ");
     b.setAttribute("aria-label", note);
     b.onclick = b.onfocus = b.onmouseenter = () => (label.textContent = note);
     const bar = document.createElement("i");

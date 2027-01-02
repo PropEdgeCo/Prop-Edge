@@ -578,3 +578,11 @@ Review the draft's browser evidence before any release. Injuries, research disco
 Matchday and Games fixture cards use the existing dated injury panel. The builder places it before the market list, and the profile puts it next to the player header. Exact NFL player/team/fixture designations receive compact tags. Old releases retain a source timestamp and cannot set a designation. Missing and failed feeds have explicit status, and NBA remains unverified with an official report link.
 
 A local 390px browser with the committed Jan 2 release displayed 14 Washington–Jacksonville and 10 Kansas City–Los Angeles designations, matching all 24 committed records for that date. See [the browser screenshot](docs/verification/v77/nfl-matchday.png). The existing injury publisher and fresh exact-game filtering remain in use. No extra feed or paid access.
+
+## Product experience overhaul, Phase 3
+
+Matchday's compact filters combine team, verified roster position and current offers from the exact matchup and selected market. NBA also supports a recorded last-team-listing filter. All players remain browsable by default. The quote filter uses already loaded, unexpired offers. Game chart labels now show recorded workload alongside date, venue, opponent and result where the underlying game log has those fields. Existing expandable workload, side-by-side player comparison, alternate lines and projections are reused.
+
+The public product materials for Outlier emphasize moving between trends and line comparisons. Props.Cash emphasizes filtered prop research, Linemate accessible analytics, and BettingPros combines research with an odds and bet-management workflow. PropEdge keeps its own matchup-first navigation. Logged-in competitor functionality was not inspected.
+
+Nine focused desktop tests passed, including three taps to the chart in both leagues, primary navigation, exact quote expiry, full market search and verified NFL workload. NBA has no minutes field in the current historical feed, so charts use recorded shot attempts wherever present.
